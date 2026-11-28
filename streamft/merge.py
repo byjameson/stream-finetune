@@ -4,9 +4,13 @@ The merged directory is a plain HF checkpoint, which is what GGUF conversion exp
 
     streamft merge --model Qwen/Qwen2.5-0.5B --adapter checkpoints/cpu_cookbook --out merged/q05
 
-The adapter was saved by `streamft train --save` / `streamft cpu --save` as
-`adapter.pt` (`lora_state_dict`). The rank is read from the tensor shapes, so no extra
-config file is needed.
+The adapter was saved by `streamft train` / `streamft cpu` as `adapter.pt`
+(`lora_state_dict`) with an optional `adapter_config.json` carrying `r`,
+`alpha` and `targets`. The checkpoint is merged with the same rank, alpha and
+target groups: attention-only adapters stay attention-only, and `--targets all`
+adapters also fold their MLP tensors.
+
+    streamft merge --model Qwen/Qwen2.5-0.5B --adapter checkpoints/cpu_cookbook --out merged/q05
 """
 from __future__ import annotations
 
@@ -16,7 +20,39 @@ from pathlib import Path
 
 import torch
 
-from .lora import LoRALinear, apply_lora, merge_lora, set_lora_state_dict
+from .lora import LoRALinear, MLP_SUFFIXES, apply_lora, merge_lora, set_lora_state_dict
+
+
+def adapter_geometry(state: dict, meta: dict | None = None) -> tuple[int, int, bool]:
+    """Return (rank, alpha, has_mlp) for a saved adapter state.
+
+    ``alpha`` comes from ``adapter_config.json`` when present because merging
+    with the wrong scaling silently changes the adapter strength; otherwise it
+    falls back to the historical behaviour (alpha = rank).
+    """
+    a_key = next((k for k in state if k.endswith(".A")), None)
+    if a_key is None:
+        raise ValueError("adapter has no LoRA A tensors")
+    rank = int(state[a_key].shape[0])
+    has_mlp = any(k.rsplit(".", 1)[0].endswith(MLP_SUFFIXES) for k in state)
+    alpha = rank
+    if meta:
+        try:
+            alpha = int(meta.get("alpha", rank) or rank)
+        except (TypeError, ValueError):
+            alpha = rank
+    return rank, alpha, has_mlp
+
+
+def merge_state_into_model(model, state: dict, meta: dict | None = None) -> tuple[int, int, bool]:
+    """Apply and fold a saved LoRA state into ``model`` in place."""
+    rank, alpha, has_mlp = adapter_geometry(state, meta)
+    apply_lora(model, r_attn=rank, alpha_attn=alpha,
+               r_mlp=rank if has_mlp else 0,
+               alpha_mlp=alpha if has_mlp else None)
+    set_lora_state_dict(model, state)
+    merge_lora(model)
+    return rank, alpha, has_mlp
 
 
 def main(argv=None) -> int:
@@ -31,7 +67,14 @@ def main(argv=None) -> int:
     args = ap.parse_args(argv)
 
     adapter_path = Path(args.adapter)
+    meta = None
     if adapter_path.is_dir():
+        config_path = adapter_path / "adapter_config.json"
+        if config_path.is_file():
+            try:
+                meta = json.loads(config_path.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError):
+                meta = None
         adapter_path = adapter_path / "adapter.pt"
     if not adapter_path.exists():
         raise SystemExit(f"adapter not found: {adapter_path}")
@@ -39,18 +82,13 @@ def main(argv=None) -> int:
     state = torch.load(str(adapter_path), map_location="cpu", weights_only=True)
     if not state:
         raise SystemExit("adapter.pt is empty")
-    a_key = next((k for k in state if k.endswith(".A")), None)
-    if a_key is None:
-        raise SystemExit("adapter.pt has no LoRA A tensors; was it saved with lora_state_dict?")
-    r = int(state[a_key].shape[0])
 
     dtype = {"fp32": torch.float32, "fp16": torch.float16, "bf16": torch.bfloat16}[args.dtype]
-    print(f"[merge] {args.model} + {adapter_path.name} (r={r}) -> {args.out} [{args.dtype}]",
+    print(f"[merge] {args.model} + {adapter_path.name} -> {args.out} [{args.dtype}]",
           flush=True)
     model = AutoModelForCausalLM.from_pretrained(args.model, torch_dtype=dtype)
-    apply_lora(model, r_attn=r, r_mlp=0)
-    set_lora_state_dict(model, state)
-    merge_lora(model)
+    rank, alpha, has_mlp = merge_state_into_model(model, state, meta)
+    print(f"[merge] r={rank} alpha={alpha} mlp={has_mlp}", flush=True)
 
     # After a real merge every LoRA factor is exactly zero; the base absorbed the delta.
     not_merged = [n for n, p in model.named_parameters()
@@ -78,7 +116,8 @@ def main(argv=None) -> int:
     tok.save_pretrained(str(out))
 
     sizes = {f.name: round(f.stat().st_size / 1e9, 2) for f in out.glob("*.safetensors")}
-    print(json.dumps({"merged": str(out), "dtype": args.dtype, "rank": r,
+    print(json.dumps({"merged": str(out), "dtype": args.dtype, "rank": rank,
+                      "alpha": alpha, "mlp": has_mlp,
                       "weights_gb": sizes, "license": "same as the base model"}, indent=1))
     print("\nnext (needs llama.cpp, several minutes of CPU):")
     print(f"  python llama.cpp/convert_hf_to_gguf.py {out} --outfile model-f16.gguf")

@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.0.3 - merge honours adapter geometry (2026-11-29)
+
+- `streamft merge` now reads `adapter_config.json` and folds with the stored
+  `alpha`; previously it assumed `alpha = rank`, which silently rescaled
+  adapters trained with a different alpha.
+- `streamft merge` now folds **MLP** LoRA tensors as well as attention, so
+  adapters trained with `--targets all` merge correctly.
+- Added `adapter_geometry` / `merge_state_into_model` helpers and three tests
+  covering alpha, MLP folding and attention-only adapters.
+
 ## 1.0.1 - trainer-only metadata cleanup (2026-11-22)
 
 - Removed the last assistant references from the package description, README,
