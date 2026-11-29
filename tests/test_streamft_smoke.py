@@ -212,6 +212,22 @@ def test_encode_chat_drops_rows_whose_prompt_is_not_a_prefix():
     assert labels.tolist() == [[-100, -100, 3, 4]]
 
 
+def test_format_messages_supports_multi_turn_rows():
+    from streamft.cli import _format_messages
+
+    row = {"messages": [
+        {"role": "system", "content": "sys"},
+        {"role": "user", "content": "u1"},
+        {"role": "assistant", "content": "a1"},
+        {"role": "user", "content": "u2"},
+        {"role": "assistant", "content": "a2"},
+    ]}
+    assert _format_messages(row) == row["messages"]
+    import pytest
+    with pytest.raises(ValueError, match="assistant"):
+        _format_messages({"messages": [{"role": "user", "content": "u"}]})
+
+
 # ------------------------------------------------ SFT step budget & empty eval
 
 def test_sft_schedule_keeps_the_step_budget_with_mixed_rows():

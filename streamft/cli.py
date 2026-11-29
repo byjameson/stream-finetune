@@ -124,6 +124,16 @@ def prepare(model: str, save_quant: str) -> int:
 
 
 def _format_messages(row: dict) -> list[dict]:
+    if row.get("messages"):
+        messages = []
+        for item in row["messages"]:
+            role = str(item.get("role", "")).strip()
+            content = str(item.get("content", "")).strip()
+            if role in {"system", "user", "assistant"} and content:
+                messages.append({"role": role, "content": content})
+        if len(messages) >= 2 and messages[-1]["role"] == "assistant":
+            return messages
+        raise ValueError("messages row must end with an assistant message")
     user = row["instruction"]
     if row.get("context"):
         user = f"{user}\n\nContext:\n{row['context']}"
