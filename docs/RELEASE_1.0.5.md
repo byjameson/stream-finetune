@@ -47,5 +47,8 @@ alpha/MLP geometry, unknown adapter tensors, sidecar loading, malformed
 
 - GitHub: <https://github.com/byjameson/stream-finetune/releases/tag/v1.0.5>
 - PyPI: <https://pypi.org/project/streamft/1.0.5/>
+- dev.to: <https://dev.to/mycute_97b39c4e34027570f9/streamft-105-serve-adapters-with-the-alpha-they-were-trained-with-3m55>
+- X: <https://x.com/aigokhan/status/2127547425304744043>
+- LinkedIn: <https://www.linkedin.com/feed/update/urn:li:activity:7533313263288082432/>
 - Trainer guide: <https://github.com/byjameson/stream-finetune/blob/main/GUIDE_6GB_32B.md>
 - 7B demo: <https://github.com/byjameson/stream-finetune/blob/main/docs/DEMO_7B.md>
