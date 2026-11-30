@@ -1,5 +1,27 @@
 # Changelog
 
+## 1.0.5 - adapter geometry in serve/verify + fail-soft SFT rows (2026-12-01)
+
+- `streamft serve`, `streamft verify` and `streamft verify-server` now apply
+  adapters with the stored `alpha` and MLP target geometry instead of assuming
+  `alpha = rank` and attention-only. A raw `adapter.pt` with a sibling
+  `adapter_config.json` keeps its geometry.
+- `apply_adapter_state` raises when adapter tensors do not match the model
+  instead of silently dropping them.
+- `--sft` accepts text-part content, rejects empty or non-list `messages` with a
+  clear error, and skips/counts malformed rows instead of aborting the whole
+  run.
+- Version metadata, README and release notes are aligned at 1.0.5.
+- Release notes: [`docs/RELEASE_1.0.5.md`](docs/RELEASE_1.0.5.md).
+
+## 1.0.4 - multi-turn SFT rows (2026-11-29)
+
+- `streamft train --sft` accepts OpenAI-style `{"messages": [...]}` rows with
+  `system`, `user` and `assistant` turns; the prompt mask still covers every
+  turn before the final assistant message.
+- A row that does not end with an assistant turn raises a clear error.
+- Added a regression test for valid and invalid multi-turn rows.
+
 ## 1.0.3 - merge honours adapter geometry (2026-11-29)
 
 - `streamft merge` now reads `adapter_config.json` and folds with the stored

@@ -106,6 +106,28 @@ def load_adapter(path: str | Path):
     raise ValueError(f"not an adapter: {path}")
 
 
+def load_adapter_with_config(path: str | Path):
+    """Load adapter state plus a sibling adapter_config.json when present.
+
+    Returns ``(state, meta, resolved_path)``. Embedded metadata wins over the
+    sidecar so a quantized adapter keeps the geometry it was packed with.
+    """
+    resolved = Path(path)
+    if resolved.is_dir():
+        resolved = resolved / "adapter.pt"
+    state, meta = load_adapter(resolved)
+    merged = {}
+    config_path = resolved.with_name("adapter_config.json")
+    if config_path.is_file():
+        try:
+            merged = json.loads(config_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            merged = {}
+    if meta:
+        merged.update(meta)
+    return state, merged, resolved
+
+
 def tensor_error(a: torch.Tensor, b: torch.Tensor) -> float:
     return float((a.float() - b.float()).norm() / a.float().norm().clamp_min(1e-12))
 

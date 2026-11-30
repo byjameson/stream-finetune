@@ -20,37 +20,13 @@ from pathlib import Path
 
 import torch
 
-from .lora import LoRALinear, MLP_SUFFIXES, apply_lora, merge_lora, set_lora_state_dict
-
-
-def adapter_geometry(state: dict, meta: dict | None = None) -> tuple[int, int, bool]:
-    """Return (rank, alpha, has_mlp) for a saved adapter state.
-
-    ``alpha`` comes from ``adapter_config.json`` when present because merging
-    with the wrong scaling silently changes the adapter strength; otherwise it
-    falls back to the historical behaviour (alpha = rank).
-    """
-    a_key = next((k for k in state if k.endswith(".A")), None)
-    if a_key is None:
-        raise ValueError("adapter has no LoRA A tensors")
-    rank = int(state[a_key].shape[0])
-    has_mlp = any(k.rsplit(".", 1)[0].endswith(MLP_SUFFIXES) for k in state)
-    alpha = rank
-    if meta:
-        try:
-            alpha = int(meta.get("alpha", rank) or rank)
-        except (TypeError, ValueError):
-            alpha = rank
-    return rank, alpha, has_mlp
+from .lora import (LoRALinear, adapter_geometry, apply_adapter_state,
+                   merge_lora)
 
 
 def merge_state_into_model(model, state: dict, meta: dict | None = None) -> tuple[int, int, bool]:
     """Apply and fold a saved LoRA state into ``model`` in place."""
-    rank, alpha, has_mlp = adapter_geometry(state, meta)
-    apply_lora(model, r_attn=rank, alpha_attn=alpha,
-               r_mlp=rank if has_mlp else 0,
-               alpha_mlp=alpha if has_mlp else None)
-    set_lora_state_dict(model, state)
+    rank, alpha, has_mlp = apply_adapter_state(model, state, meta)
     merge_lora(model)
     return rank, alpha, has_mlp
 

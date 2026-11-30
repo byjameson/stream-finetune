@@ -16,12 +16,11 @@ import argparse
 import json
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from pathlib import Path
 
 import torch
 
-from .adapter import load_adapter
-from .lora import apply_lora, set_lora_state_dict
+from .adapter import load_adapter_with_config
+from .lora import apply_adapter_state
 
 STATE = {}
 LOCK = threading.Lock()
@@ -30,17 +29,13 @@ LOCK = threading.Lock()
 def _load(args):
     from transformers import AutoModelForCausalLM, AutoTokenizer
 
-    p = Path(args.adapter)
-    p = p / "adapter.pt" if p.is_dir() else p
-    state, _meta = load_adapter(p)
-    r = int(next(v for k, v in state.items() if k.endswith(".A")).shape[0])
+    state, meta, p = load_adapter_with_config(args.adapter)
     dtype = torch.bfloat16 if args.device.startswith("cuda") else torch.float32
     tok = AutoTokenizer.from_pretrained(args.model)
     tok.pad_token = tok.eos_token
     model = AutoModelForCausalLM.from_pretrained(args.model, device_map=args.device,
                                                  dtype=dtype)
-    apply_lora(model, r_attn=r, r_mlp=0)
-    set_lora_state_dict(model, state)
+    r, alpha, has_mlp = apply_adapter_state(model, state, meta)
     model.eval()
     STATE.update(tok=tok, model=model, token=args.token, max_new=args.max_new_tokens,
                  adapter=str(p))

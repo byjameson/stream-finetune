@@ -123,23 +123,53 @@ def prepare(model: str, save_quant: str) -> int:
     return 0
 
 
+def _clean_content(value) -> str:
+    """Normalize OpenAI-style string or text-part content to a string."""
+    if value is None:
+        return ""
+    if isinstance(value, str):
+        return value.strip()
+    if isinstance(value, list):
+        parts = []
+        for part in value:
+            if isinstance(part, dict) and part.get("type") in (None, "text"):
+                text = part.get("text")
+                if isinstance(text, str):
+                    parts.append(text)
+        return "\n".join(parts).strip()
+    return str(value).strip()
+
+
 def _format_messages(row: dict) -> list[dict]:
-    if row.get("messages"):
+    if "messages" in row and row["messages"] is not None:
+        raw = row["messages"]
+        if not isinstance(raw, list):
+            raise ValueError("messages must be a list")
         messages = []
-        for item in row["messages"]:
+        for item in raw:
+            if not isinstance(item, dict):
+                raise ValueError("each messages item must be an object")
             role = str(item.get("role", "")).strip()
-            content = str(item.get("content", "")).strip()
+            content = _clean_content(item.get("content"))
             if role in {"system", "user", "assistant"} and content:
                 messages.append({"role": role, "content": content})
+        if not messages:
+            raise ValueError("messages row has no usable system/user/assistant turns")
         if len(messages) >= 2 and messages[-1]["role"] == "assistant":
             return messages
         raise ValueError("messages row must end with an assistant message")
-    user = row["instruction"]
+    user = row.get("instruction")
+    response = row.get("response")
+    if not isinstance(user, str) or not user.strip():
+        raise ValueError("row needs messages or a non-empty instruction")
+    if not isinstance(response, str) or not response.strip():
+        raise ValueError("row needs a non-empty response")
+    user = user.strip()
     if row.get("context"):
         user = f"{user}\n\nContext:\n{row['context']}"
     return [
         {"role": "user", "content": user},
-        {"role": "assistant", "content": row["response"]},
+        {"role": "assistant", "content": response.strip()},
     ]
 
 
@@ -150,8 +180,19 @@ def sft_schedule(rows, encode):
     always means N optimizer updates regardless of how many rows the prompt mask
     rejects. Kept separate from the training loop so it can be tested without a GPU.
     """
-    valid = [r for r in rows if encode(r) is not None]
-    return valid, len(rows) - len(valid)
+    valid = []
+    dropped = 0
+    for row in rows:
+        try:
+            encoded = encode(row)
+        except (KeyError, TypeError, ValueError):
+            dropped += 1
+            continue
+        if encoded is None:
+            dropped += 1
+        else:
+            valid.append(row)
+    return valid, dropped
 
 
 def _encode_chat(tokenizer, row: dict, seq: int):
@@ -182,7 +223,11 @@ def _masked_eval(trainer, rows, tokenizer, seq: int) -> float:
     trainer.model.eval()
     total, n, skipped = 0.0, 0, 0
     for row in rows:
-        enc = _encode_chat(tokenizer, row, seq)
+        try:
+            enc = _encode_chat(tokenizer, row, seq)
+        except (KeyError, TypeError, ValueError):
+            skipped += 1
+            continue
         if enc is None:
             skipped += 1
             continue

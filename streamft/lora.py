@@ -101,7 +101,42 @@ def set_lora_state_dict(model: nn.Module, state: dict):
               if k.endswith(".A") or k.endswith(".B")}
     if not target:
         raise SystemExit("adapter has no LoRA A/B tensors")
-    model.load_state_dict(target, strict=False)
+    result = model.load_state_dict(target, strict=False)
+    return list(getattr(result, "unexpected_keys", []))
+
+
+def adapter_geometry(state: dict, meta: dict | None = None) -> tuple[int, int, bool]:
+    """Return (rank, alpha, has_mlp) for a saved LoRA state.
+
+    ``alpha`` comes from the adapter metadata when present because applying or
+    merging with the wrong scaling silently changes adapter strength.
+    """
+    a_key = next((k for k in state if k.endswith(".A")), None)
+    if a_key is None:
+        raise ValueError("adapter has no LoRA A tensors")
+    rank = int(state[a_key].shape[0])
+    has_mlp = any(k.rsplit(".", 1)[0].endswith(MLP_SUFFIXES) for k in state)
+    alpha = rank
+    if meta:
+        try:
+            alpha = int(meta.get("alpha", rank) or rank)
+        except (TypeError, ValueError):
+            alpha = rank
+    return rank, alpha, has_mlp
+
+
+def apply_adapter_state(model: nn.Module, state: dict,
+                        meta: dict | None = None) -> tuple[int, int, bool]:
+    """Apply a saved LoRA state with its stored alpha and target geometry."""
+    rank, alpha, has_mlp = adapter_geometry(state, meta)
+    apply_lora(model, r_attn=rank, alpha_attn=alpha,
+               r_mlp=rank if has_mlp else 0,
+               alpha_mlp=alpha if has_mlp else None)
+    unexpected = set_lora_state_dict(model, state)
+    if unexpected:
+        raise ValueError(
+            "adapter tensors did not match the model: " + ", ".join(unexpected[:3]))
+    return rank, alpha, has_mlp
 
 
 def merge_lora(model: nn.Module):

@@ -120,24 +120,19 @@ def main(argv=None) -> int:
     model = AutoModelForCausalLM.from_pretrained(args.model, torch_dtype=dtype).to(args.device).eval()
 
     if args.adapter:
-        from pathlib import Path
+        from .adapter import load_adapter_with_config
+        from .lora import LoRALinear, apply_adapter_state
 
-        from .adapter import load_adapter
-        from .lora import LoRALinear, apply_lora, set_lora_state_dict
-
-        p = Path(args.adapter)
-        p = p / "adapter.pt" if p.is_dir() else p
-        state, _meta = load_adapter(p)
-        r = int(next(v for k, v in state.items() if k.endswith(".A")).shape[0])
-        apply_lora(model, r_attn=r, r_mlp=0)
-        set_lora_state_dict(model, state)
+        state, meta, p = load_adapter_with_config(args.adapter)
+        r, alpha, has_mlp = apply_adapter_state(model, state, meta)
         if dtype != torch.float32:
             # Inference-only bf16 low-rank path: ~4% faster than fp32 on the reference
             # card and it matches the base dtype; training still uses fp32.
             for m in model.modules():
                 if isinstance(m, LoRALinear):
                     m.set_fast(dtype)
-        print(f"[serve] adapter {p.name} (r={r})", flush=True)
+        print(f"[serve] adapter {p.name} (r={r} alpha={alpha} mlp={has_mlp})",
+              flush=True)
 
     _state.update(model=model, tok=tok, device=args.device, model_id=args.model)
     srv = ThreadingHTTPServer((args.host, args.port), Handler)
