@@ -59,6 +59,10 @@ def main() -> int:
     if not argv or argv[0] in ("-h", "--help", "help"):
         print(USAGE)
         return 0
+    if argv[0] in ("-V", "--version", "version"):
+        from streamft import __version__
+        print(f"streamft {__version__}")
+        return 0
 
     cmd, rest = argv[0], argv[1:]
 
