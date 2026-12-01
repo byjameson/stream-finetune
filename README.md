@@ -1,6 +1,6 @@
 # streamft - fine-tune models that do not fit in VRAM
 
-[![release](https://img.shields.io/badge/release-1.1.0-2b6f6a)](#) [![tests](https://img.shields.io/badge/tests-227-6b4a8a)](#) [![license](https://img.shields.io/badge/license-Apache--2.0-555)](#)
+[![release](https://img.shields.io/badge/release-1.2.0-2b6f6a)](#) [![tests](https://img.shields.io/badge/tests-227-6b4a8a)](#) [![license](https://img.shields.io/badge/license-Apache--2.0-555)](#)
 
 > Stream a pre-quantized NF4 model from disk, materialize one transformer block
 > on the GPU at a time, and train a LoRA adapter on a 6 GB laptop.
@@ -18,17 +18,20 @@ streamft train --model-dir checkpoints/qwen0.5b_nf4 --sft --steps 20 --seq 512
 
 ## Published
 
-- GitHub release: <https://github.com/byjameson/stream-finetune/releases/tag/v1.1.0>
-- streamft PyPI: <https://pypi.org/project/streamft/1.1.0/>
+- GitHub release: <https://github.com/byjameson/stream-finetune/releases/tag/v1.2.0>
+- streamft PyPI: <https://pypi.org/project/streamft/1.2.0/>
 - Trainer guide: <https://github.com/byjameson/stream-finetune/blob/main/GUIDE_6GB_32B.md>
 - Full project map: <https://github.com/byjameson/stream-finetune/blob/main/docs/PROJECT_OVERVIEW.md>
 - 7B end-to-end demo: <https://github.com/byjameson/stream-finetune/blob/main/docs/DEMO_7B.md>
 
 ## Latest release
 
-- **1.1.0** adds resumable SFT checkpoints (`--save-every`, `--resume`).
-  Release notes: [`docs/RELEASE_1.1.0.md`](docs/RELEASE_1.1.0.md).
-- PyPI: <https://pypi.org/project/streamft/1.1.0/>
+- **1.2.0** adds resumable **LM-shard** training: the same `--save-every` /
+  `--resume` flags now store the sampler RNG and a SHA-256 fingerprint of the
+  token shard, and refuse a changed `--data` file or `--seq`. The top-level
+  `streamft --version` flag is fixed too.
+  Release notes: [`docs/RELEASE_1.2.0.md`](docs/RELEASE_1.2.0.md).
+- PyPI: <https://pypi.org/project/streamft/1.2.0/>
 
 ## Contact
 
