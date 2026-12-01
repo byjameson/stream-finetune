@@ -26,6 +26,10 @@ USAGE = """streamft - fine-tune models that do not fit
   streamft train --model-dir checkpoints/<name> --sft --steps 30 [--seq 1024]
   streamft train --model-dir checkpoints/<name> --sft --steps 2000 --save checkpoints/run --save-every 50
   streamft train --model-dir checkpoints/<name> --sft --steps 2000 --resume checkpoints/run
+  streamft train --model-dir checkpoints/<name> --data data/wt2_train.pt --steps 2000 \\
+    --save checkpoints/lm_run --save-every 100
+  streamft train --model-dir checkpoints/<name> --data data/wt2_train.pt --steps 2000 \\
+    --resume checkpoints/lm_run
   streamft data --model <dir|hf-id> --out data
   streamft cpu --model <small-model> --steps 20
   streamft synth --model <small-model> --n 50 --out data/synth.jsonl

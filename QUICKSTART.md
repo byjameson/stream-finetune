@@ -65,16 +65,23 @@ streamft train --model-dir checkpoints/qwen0.5b_nf4 --steps 20 --seq 256 --tag l
 streamft train ... --save checkpoints/my_adapter
 ```
 
-`adapter.pt` + `adapter_config.json` land in that directory. Long SFT runs can
-checkpoint every 50 steps and resume after Ctrl+C or a crash:
+`adapter.pt` + `adapter_config.json` land in that directory. Long SFT and
+LM-shard runs can checkpoint every 50 steps and resume after Ctrl+C or a crash:
 
 ```bash
 streamft train ... --sft --steps 2000 --save checkpoints/my_adapter --save-every 50
 streamft train ... --sft --steps 2000 --resume checkpoints/my_adapter
+
+streamft train ... --data data/wt2_train.pt --steps 2000 \
+  --save checkpoints/my_lm_adapter --save-every 50
+streamft train ... --data data/wt2_train.pt --steps 2000 \
+  --resume checkpoints/my_lm_adapter
 ```
 
 On resume `--steps` is the total target, and `trainer_state.pt` restores the
-AdamW state and loss history as well.
+AdamW state and loss history as well. The LM path also stores the sampler RNG
+and a fingerprint of the token shard; resuming with a different `--data` file
+or `--seq` is refused.
 
 ## Troubleshooting
 

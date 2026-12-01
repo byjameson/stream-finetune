@@ -1,4 +1,4 @@
-"""Resumable SFT checkpoints: adapter, optimizer and step in one atomic file.
+"""Resumable training checkpoints: adapter, optimizer and step in one atomic file.
 
 `streamft train --save DIR` writes three files:
 
@@ -10,8 +10,13 @@
 writes cannot pair new weights with an old optimizer state. A resumed run
 loads the embedded adapter and ignores a stale `adapter.pt`.
 
+SFT and the LM-shard path share this format; the LM path adds its shard
+fingerprint and sampler RNG through `streamft.lm_resume`.
+
     streamft train ... --sft --steps 2000 --save checkpoints/run --save-every 50
     streamft train ... --sft --steps 2000 --resume checkpoints/run
+    streamft train ... --data data/wt2_train.pt --steps 2000 \\
+        --save checkpoints/lm --save-every 50
 
 `--steps` is the total target on resume, not the number of new steps.
 """

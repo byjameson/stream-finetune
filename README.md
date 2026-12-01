@@ -77,6 +77,11 @@ streamft train --model-dir checkpoints/qwen0.5b_nf4 --sft --steps 2000 --seq 512
 # LM path (optional): build token shards, then train without --sft
 streamft data --model Qwen/Qwen2.5-0.5B --out data
 streamft train --model-dir checkpoints/qwen0.5b_nf4 --steps 20 --seq 256 --tag lm
+# the same checkpoint/resume flags work on the LM-shard path
+streamft train --model-dir checkpoints/qwen0.5b_nf4 --steps 2000 --seq 256 \
+  --data data/wt2_train.pt --save checkpoints/lm_run --save-every 100
+streamft train --model-dir checkpoints/qwen0.5b_nf4 --steps 2000 --seq 256 \
+  --data data/wt2_train.pt --resume checkpoints/lm_run
 
 # no GPU at all, or no dataset: both are covered
 streamft cpu --model Qwen/Qwen2.5-0.5B --steps 50 --seq 128
@@ -93,10 +98,13 @@ Every run appends one JSON row to `results/results.jsonl` next to where you laun
 `--sft` accepts Dolly rows (`instruction`/`context`/`response`) and OpenAI-style
 `{"messages": [...]}` rows with `system`, `user` and `assistant` turns. A
 `messages` row must end with an assistant turn; malformed rows are skipped and
-counted instead of aborting the whole run. Long runs can be checkpointed with
-`--save DIR --save-every N`; `--resume DIR` continues to the **total** `--steps`
-target (not "N new steps") and restores the adapter, AdamW state and loss
-history. A pre-1.1.0 `adapter.pt` directory is accepted as a step-0 warm start.
+counted instead of aborting the whole run. Long SFT and LM-shard (`--data`) runs
+can be checkpointed with `--save DIR --save-every N`; `--resume DIR` continues
+to the **total** `--steps` target (not "N new steps") and restores the adapter,
+AdamW state and loss history. The LM checkpoint also stores the sampler RNG and
+a SHA-256 fingerprint of the token shard, so a changed `--data` file or `--seq`
+is refused instead of resumed. A pre-1.1.0 `adapter.pt` directory is accepted
+as a step-0 warm start.
 Six worked recipes: [`COOKBOOK.md`](https://github.com/byjameson/stream-finetune/blob/main/COOKBOOK.md).
 The same commands are in [`QUICKSTART.md`](https://github.com/byjameson/stream-finetune/blob/main/QUICKSTART.md), which is what a pip user should
 read — this README also documents the experiments behind the numbers.
@@ -172,6 +180,8 @@ disk (NF4 safetensors)
 - `streamft/autotune.py` — chooses the resident-block window from measured VRAM/RAM.
 - `streamft/checkpoint.py` — atomic SFT state (adapter, AdamW, step, history) for
   `--save-every` / `--resume`.
+- `streamft/lm_resume.py` — the LM-shard checkpoint loop: shard fingerprint,
+  sampler RNG, periodic/final saves and total-step resume.
 - `streamft/data.py`, `streamft/metrics.py`, `streamft/lora.py` — samplers, append-only
   JSONL log, minimal LoRA.
 - `streamft/cli.py` — the engine CLI (`--prepare`, SFT/LM modes, `--eval_seq`,

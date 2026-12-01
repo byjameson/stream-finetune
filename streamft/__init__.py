@@ -10,7 +10,8 @@ This distribution contains the trainer only.
 Modules:
 
   cli                command line entry point (``python -m streamft.cli --help``)
-  checkpoint         resumable SFT state (adapter + optimizer + step, atomic)
+  checkpoint         resumable training state (adapter + optimizer + step, atomic)
+  lm_resume          LM-shard shard fingerprint, sampler RNG and checkpoint loop
   disk_quant_store   mmap'd NF4 checkpoint, block loader, layer cache
   stream_quant_lora  streaming trainer (base frozen, LoRA trainable)
   stream_train       chunked loss/backward, per-layer forward hooks, streaming eval
@@ -31,6 +32,7 @@ __all__ = [
     "cli",
     "data",
     "disk_quant_store",
+    "lm_resume",
     "lora",
     "metrics",
     "stream_quant_lora",

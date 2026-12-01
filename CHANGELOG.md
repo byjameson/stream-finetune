@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased (1.2.0) - resumable LM-shard checkpoints
+
+- `streamft train --data ... --save DIR --save-every N` now writes the same
+  atomic `trainer_state.pt` / `adapter.pt` / `adapter_config.json` triple as the
+  SFT path every N steps (and at the final step), instead of saving only once.
+- `--resume DIR` now also works without `--sft`: it restores the adapter, AdamW
+  state, completed step, global RNG, loss history and the LM sampler RNG, and
+  continues to the **total** `--steps` target.
+- LM checkpoints record a SHA-256 fingerprint of the token shard and the
+  sequence length; resuming against a changed `--data` shard or `--seq` is
+  refused instead of silently continuing on different text.
+- `--save-every 0` keeps the old final-only save, and `adapter.pt` /
+  `adapter_config.json` stay compatible with serving, merging and older save
+  directories (a plain adapter is still accepted as a step-0 warm start).
+- Added `tests/test_lm_checkpoint_resume.py` (CPU, synthetic shards) covering
+  the periodic save cadence, exact weight/AdamW/loss continuation, fingerprint
+  mismatch, corrupt checkpoints, and final-only / no-save behaviour.
+
 ## 1.1.0 - resumable SFT checkpoints (2026-12-01)
 
 - `streamft train --sft --save DIR --save-every N` now writes a resumable

@@ -39,7 +39,7 @@ from streamft.disk_quant_store import (  # noqa: E402
     release_layer,
 )
 from streamft.autotune import plan_for  # noqa: E402
-from streamft.lora import adapter_geometry, count_lora_params, lora_state_dict  # noqa: E402
+from streamft.lora import adapter_geometry, count_lora_params  # noqa: E402
 from streamft.metrics import append_jsonl, now  # noqa: E402
 from streamft.stream_quant_lora import StreamingQuantLoRATrainer  # noqa: E402
 from streamft.stream_train import stream_eval_ce  # noqa: E402
@@ -339,13 +339,15 @@ def main() -> int:
     ap.add_argument("--dataset", default="databricks/databricks-dolly-15k")
     ap.add_argument("--train_size", type=int, default=256)
     ap.add_argument("--eval_size", type=int, default=8)
-    ap.add_argument("--save", default="")
+    ap.add_argument("--save", default="",
+                    help="write adapter.pt/adapter_config.json (and trainer_state.pt) here")
     ap.add_argument("--save-every", type=int, default=50,
                     help="write a resumable checkpoint every N steps when --save is set "
-                         "(0 = only at the end)")
+                         "(0 = only at the end); applies to SFT and LM-shard runs")
     ap.add_argument("--resume", default="",
                     help="checkpoint dir from --save; continues to the total --steps "
-                         "target (SFT only). A dir with only adapter.pt is a warm start")
+                         "target (SFT or LM-shard runs). A dir with only adapter.pt is a "
+                         "step-0 warm start")
     ap.add_argument("--tag", default="disk_qlora")
     ap.add_argument("--verbose", action="store_true")
     args = ap.parse_args()
@@ -353,8 +355,6 @@ def main() -> int:
         args.eval_seq = args.seq
     if args.save_every < 0:
         raise SystemExit("--save-every must be >= 0")
-    if args.resume and not args.sft:
-        raise SystemExit("--resume currently supports --sft runs only")
     if args.resume and not args.save:
         args.save = args.resume
 
@@ -370,6 +370,7 @@ def main() -> int:
     resume_meta: dict = {}
     resume_history: dict = {}
     resume_config: dict = {}
+    lm_fingerprint = None
     start_step = 0
     if args.resume:
         from streamft.checkpoint import load_resume
@@ -398,13 +399,25 @@ def main() -> int:
                   flush=True)
         else:
             print(f"[resume] {args.resume} at step {start_step}/{args.steps}", flush=True)
-            for key, value in (("dataset", args.dataset), ("seq", args.seq),
-                               ("train_size", args.train_size),
-                               ("eval_size", args.eval_size)):
-                if key in resume_config and resume_config[key] != value:
-                    print(f"[resume] warning: {key} changed "
-                          f"({resume_config[key]} -> {value}); row order/mask may differ",
-                          flush=True)
+            if args.sft:
+                if resume_config.get("mode") == "lm":
+                    raise SystemExit("[resume] checkpoint is an LM-shard run; "
+                                     "drop --sft to resume it")
+                for key, value in (("dataset", args.dataset), ("seq", args.seq),
+                                   ("train_size", args.train_size),
+                                   ("eval_size", args.eval_size)):
+                    if key in resume_config and resume_config[key] != value:
+                        print(f"[resume] warning: {key} changed "
+                              f"({resume_config[key]} -> {value}); row order/mask may differ",
+                              flush=True)
+            else:
+                from streamft.lm_resume import shard_fingerprint, validate_lm_resume
+
+                try:
+                    lm_fingerprint = shard_fingerprint(user_path(args.data))
+                    validate_lm_resume(resume_config, lm_fingerprint, args.seq)
+                except (OSError, ValueError) as e:
+                    raise SystemExit(f"[resume] {e}")
             if "lr" in resume_config and resume_config["lr"] != args.lr:
                 print(f"[resume] warning: the checkpoint restores lr="
                       f"{resume_config['lr']}; --lr {args.lr} is not applied", flush=True)
@@ -652,9 +665,15 @@ def main() -> int:
             ce1 = None
         wall = previous_wall + (time.time() - t_all)
     else:
+        from streamft.lm_resume import shard_fingerprint, train_lm_shard
+
+        if lm_fingerprint is None:
+            try:
+                lm_fingerprint = shard_fingerprint(user_path(args.data))
+            except OSError as e:
+                raise SystemExit(f"[data] {e}")
         tokens = load_tokens(str(user_path(args.data)))
         sampler = TrainSampler(tokens, args.seq, generator=torch.Generator().manual_seed(1234))
-        batches = [sampler.batch(1) for _ in range(args.steps)]
 
         if args.eval_chunks > 0:
             ev = chunks_from_tokens(load_tokens(str(user_path(args.eval_data))), args.eval_seq,
@@ -664,22 +683,31 @@ def main() -> int:
             print(f"[eval] before CE={ce0:.4f} on {args.eval_chunks} chunks of "
                   f"{args.eval_seq}", flush=True)
 
-        for i, (xs, ys) in enumerate(batches):
-            loss, dt, peak = tr.step(xs, ys)
-            losses.append(round(loss, 6))
-            times.append(round(dt, 3))
-            peaks.append(round(peak, 3))
+        def lm_step_done(i, loss, dt, peak):
             if adapt is not None:
                 adapt(peak, i)
-            print(f"[step] {i+1}/{len(batches)} loss={loss:.4f} {dt:.2f}s peak={peak:.2f}GB "
+            print(f"[step] {i+1}/{args.steps} loss={loss:.4f} {dt:.2f}s peak={peak:.2f}GB "
                   f"rss={host_rss_gb()}GB", flush=True)
+
+        code = train_lm_shard(
+            tr, model, sampler, start_step=start_step, total_steps=args.steps,
+            args=args, model_dir=model_dir, fingerprint=lm_fingerprint,
+            save_dir=save_dir, save_every=args.save_every,
+            losses=losses, times=times, peaks=peaks, ce0=ce0,
+            sha_before=sha_before, previous_wall=previous_wall,
+            resume_sampler_state=((resume_payload or {}).get("extra") or {}).get(
+                "sampler_rng"),
+            on_step=lm_step_done,
+            elapsed=lambda: previous_wall + (time.time() - t_all))
+        if code != 0:
+            return code
 
         if args.eval_chunks > 0:
             ce1 = sum(stream_eval_ce(tr, ev[i].unsqueeze(0), args.chunk)
                       for i in range(len(ev))) / len(ev)
             print(f"[eval] after CE={ce1:.4f} (delta {ce1-ce0:+.4f})", flush=True)
 
-        wall = time.time() - t_all
+        wall = previous_wall + (time.time() - t_all)
 
     saved = None
     if save_dir is not None:
@@ -689,14 +717,8 @@ def main() -> int:
                 losses=losses, times=times, peaks=peaks, ce0=ce0, sha_before=sha_before,
                 wall_s=wall)
             print(f"[save] {save_dir} (step {len(losses)})", flush=True)
-        else:
-            save_dir.mkdir(parents=True, exist_ok=True)
-            torch.save(lora_state_dict(model), str(save_dir / "adapter.pt"))
-            (save_dir / "adapter_config.json").write_text(json.dumps({
-                "r": args.lora_r, "alpha": args.lora_alpha, "targets": args.targets,
-                "base": Path(model_dir).name,
-            }, indent=2), encoding="utf-8")
-            print(f"[save] {save_dir}", flush=True)
+        # The LM path writes adapter.pt + adapter_config.json + trainer_state.pt
+        # inside train_lm_shard (periodically and once at the final step).
         saved = args.save
 
     row = {
