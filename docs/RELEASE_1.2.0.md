@@ -1,10 +1,13 @@
 # streamft 1.2.0: resumable LM-shard training
 
-Status: **publishing 2026-12-02**. PyPI, GitHub tag/release, dev.to, X and
-LinkedIn are being published.
+Status: **released 2026-12-02**. PyPI, GitHub tag/release, dev.to, X and
+LinkedIn are published.
 
 - PyPI: <https://pypi.org/project/streamft/1.2.0/>
 - GitHub: <https://github.com/byjameson/stream-finetune/releases/tag/v1.2.0>
+- dev.to: <https://dev.to/mycute_97b39c4e34027570f9/streamft-120-resumable-lm-shard-training-on-a-6-gb-gpu-314e>
+- X: <https://x.com/aigokhan/status/2127914803674907125>
+- LinkedIn: <https://www.linkedin.com/in/g%C3%B6khan-cava-874a32157/recent-activity/all/>
 
 1.1.0 made the SFT path resumable. 1.2.0 does the same for the LM-shard path
 (`--data`): the trainer now saves the adapter, AdamW state, loss history and
@@ -87,6 +90,7 @@ tests/test_lm_checkpoint_resume.py        CPU exact resume / fingerprint tests
 tests/test_checkpoint_resume.py           SFT checkpoint round-trip
 tests/test_streamft_smoke.py              install/import smoke
 local Streamft suite                      96 passed
+Ubuntu VM (CPU)                           96 passed
 ```
 
 The CPU suite asserts bit-exact continuation of the adapter and AdamW moments.
