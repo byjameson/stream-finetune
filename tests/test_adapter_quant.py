@@ -65,6 +65,25 @@ def test_cli_accepts_save_dir(tmp_path):
     assert set(back) == set(_state())
 
 
+def test_cli_packs_sibling_adapter_geometry(tmp_path):
+    """A non-default alpha must survive packing, or serve scales at alpha=rank."""
+    import json
+
+    from streamft.adapter import main
+
+    save_dir = tmp_path / "run"
+    save_dir.mkdir()
+    torch.save(_state(), save_dir / "adapter.pt")
+    (save_dir / "adapter_config.json").write_text(
+        json.dumps({"r": 8, "alpha": 16, "targets": "attn"}), encoding="utf-8")
+    out = tmp_path / "adapter_q4.pt"
+    assert main(["--adapter", str(save_dir), "--bits", "4", "--out", str(out)]) == 0
+    back, meta = load_adapter(out)
+    assert meta["alpha"] == 16
+    assert meta["targets"] == "attn"
+    assert set(back) == set(_state())
+
+
 def test_cli_rejects_non_lora_state(tmp_path):
     import pytest
 

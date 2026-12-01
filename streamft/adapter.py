@@ -141,10 +141,9 @@ def main(argv=None) -> int:
     ap.add_argument("--group", type=int, default=64)
     ap.add_argument("--out", required=True)
     args = ap.parse_args(argv)
-    src = Path(args.adapter)
-    if src.is_dir():
-        src = src / "adapter.pt"
-    state, meta = load_adapter(src)
+    # Keep the sibling geometry (alpha/targets) in the packed file: serving a
+    # quantized adapter must not silently fall back to alpha = rank.
+    state, meta, src = load_adapter_with_config(args.adapter)
     if not state:
         raise SystemExit(f"no tensors in adapter: {src}")
     lora_keys = {k for k in state if k.endswith(".A") or k.endswith(".B")}

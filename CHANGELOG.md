@@ -1,5 +1,27 @@
 # Changelog
 
+## 1.1.0 - resumable SFT checkpoints (2026-12-01)
+
+- `streamft train --sft --save DIR --save-every N` now writes a resumable
+  checkpoint every N steps: `adapter.pt`, `adapter_config.json` and
+  `trainer_state.pt` (adapter + AdamW state + step + RNG + loss history).
+- `streamft train --sft --resume DIR` continues from the checkpoint to the
+  total `--steps` target. The checkpoint geometry (`r`, `alpha`, attention/MLP
+  targets) is used automatically, and a mismatch is reported instead of
+  silently loading the wrong adapter.
+- A `DIR` with only `adapter.pt` from an older release is accepted as a step-0
+  warm start, so existing saved adapters still work.
+- Checkpoint files are written atomically; `trainer_state.pt` embeds the
+  adapter, so a crash between writes cannot pair new weights with an old
+  optimizer state. Ctrl+C and training errors save the last completed step.
+- `streamft adapter` now reads a sibling `adapter_config.json` when packing and
+  embeds `alpha`/`targets` in the quantized file, so serving a packed adapter no
+  longer falls back to `alpha = rank`.
+- Added `tests/test_checkpoint_resume.py` covering adapter/optimizer round-trip,
+  warm starts, corrupt files, geometry mismatches and optimizer mismatches, plus
+  a regression test for packed adapter metadata.
+- Release notes: [`docs/RELEASE_1.1.0.md`](docs/RELEASE_1.1.0.md).
+
 ## 1.0.5 - adapter geometry in serve/verify + fail-soft SFT rows (2026-12-01)
 
 - `streamft serve`, `streamft verify` and `streamft verify-server` now apply

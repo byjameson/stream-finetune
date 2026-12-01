@@ -65,7 +65,16 @@ streamft train --model-dir checkpoints/qwen0.5b_nf4 --steps 20 --seq 256 --tag l
 streamft train ... --save checkpoints/my_adapter
 ```
 
-`adapter.pt` + `adapter_config.json` land in that directory.
+`adapter.pt` + `adapter_config.json` land in that directory. Long SFT runs can
+checkpoint every 50 steps and resume after Ctrl+C or a crash:
+
+```bash
+streamft train ... --sft --steps 2000 --save checkpoints/my_adapter --save-every 50
+streamft train ... --sft --steps 2000 --resume checkpoints/my_adapter
+```
+
+On resume `--steps` is the total target, and `trainer_state.pt` restores the
+AdamW state and loss history as well.
 
 ## Troubleshooting
 

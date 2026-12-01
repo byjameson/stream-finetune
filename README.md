@@ -1,6 +1,6 @@
 # streamft - fine-tune models that do not fit in VRAM
 
-[![release](https://img.shields.io/badge/release-1.0.5-2b6f6a)](#) [![tests](https://img.shields.io/badge/tests-227-6b4a8a)](#) [![license](https://img.shields.io/badge/license-Apache--2.0-555)](#)
+[![release](https://img.shields.io/badge/release-1.1.0-2b6f6a)](#) [![tests](https://img.shields.io/badge/tests-227-6b4a8a)](#) [![license](https://img.shields.io/badge/license-Apache--2.0-555)](#)
 
 > Stream a pre-quantized NF4 model from disk, materialize one transformer block
 > on the GPU at a time, and train a LoRA adapter on a 6 GB laptop.
@@ -23,6 +23,12 @@ streamft train --model-dir checkpoints/qwen0.5b_nf4 --sft --steps 20 --seq 512
 - Trainer guide: <https://github.com/byjameson/stream-finetune/blob/main/GUIDE_6GB_32B.md>
 - Full project map: <https://github.com/byjameson/stream-finetune/blob/main/docs/PROJECT_OVERVIEW.md>
 - 7B end-to-end demo: <https://github.com/byjameson/stream-finetune/blob/main/docs/DEMO_7B.md>
+
+## Next release (unreleased)
+
+- **1.1.0** adds resumable SFT checkpoints (`--save-every`, `--resume`).
+  Release notes: [`docs/RELEASE_1.1.0.md`](docs/RELEASE_1.1.0.md).
+- Target PyPI page after publishing: <https://pypi.org/project/streamft/1.1.0/>
 
 ## Contact
 
@@ -62,6 +68,12 @@ streamft prepare --model Qwen/Qwen2.5-0.5B --save-quant checkpoints/qwen0.5b_nf4
 # SFT on Dolly-15k — no data prep
 streamft train --model-dir checkpoints/qwen0.5b_nf4 --sft --steps 20 --seq 512 --tag first
 
+# long SFT runs: checkpoint every 50 steps, resume after Ctrl+C or a crash
+streamft train --model-dir checkpoints/qwen0.5b_nf4 --sft --steps 2000 --seq 512 \
+  --save checkpoints/run --save-every 50
+streamft train --model-dir checkpoints/qwen0.5b_nf4 --sft --steps 2000 --seq 512 \
+  --resume checkpoints/run
+
 # LM path (optional): build token shards, then train without --sft
 streamft data --model Qwen/Qwen2.5-0.5B --out data
 streamft train --model-dir checkpoints/qwen0.5b_nf4 --steps 20 --seq 256 --tag lm
@@ -81,7 +93,10 @@ Every run appends one JSON row to `results/results.jsonl` next to where you laun
 `--sft` accepts Dolly rows (`instruction`/`context`/`response`) and OpenAI-style
 `{"messages": [...]}` rows with `system`, `user` and `assistant` turns. A
 `messages` row must end with an assistant turn; malformed rows are skipped and
-counted instead of aborting the whole run.
+counted instead of aborting the whole run. Long runs can be checkpointed with
+`--save DIR --save-every N`; `--resume DIR` continues to the **total** `--steps`
+target (not "N new steps") and restores the adapter, AdamW state and loss
+history. A pre-1.1.0 `adapter.pt` directory is accepted as a step-0 warm start.
 Six worked recipes: [`COOKBOOK.md`](https://github.com/byjameson/stream-finetune/blob/main/COOKBOOK.md).
 The same commands are in [`QUICKSTART.md`](https://github.com/byjameson/stream-finetune/blob/main/QUICKSTART.md), which is what a pip user should
 read — this README also documents the experiments behind the numbers.
@@ -155,6 +170,8 @@ disk (NF4 safetensors)
 - `streamft/stream_train.py` — per-layer forward hooks, chunked loss/backward,
   streaming eval CE.
 - `streamft/autotune.py` — chooses the resident-block window from measured VRAM/RAM.
+- `streamft/checkpoint.py` — atomic SFT state (adapter, AdamW, step, history) for
+  `--save-every` / `--resume`.
 - `streamft/data.py`, `streamft/metrics.py`, `streamft/lora.py` — samplers, append-only
   JSONL log, minimal LoRA.
 - `streamft/cli.py` — the engine CLI (`--prepare`, SFT/LM modes, `--eval_seq`,
@@ -226,6 +243,9 @@ shared base:
 streamft adapter --adapter checkpoints/my_adapter.pt --bits 4 --out checkpoints/my_adapter_q4.pt
 streamft serve --model checkpoints/qwen3b_bnb4bit --adapter checkpoints/my_adapter_q4.pt
 ```
+
+The packed file embeds the sibling `adapter_config.json` geometry (`alpha`,
+`targets`), so serving it does not silently fall back to `alpha = rank`.
 
 Measured on the reference machine (Qwen2.5-3B, 60-step Dolly LoRA):
 

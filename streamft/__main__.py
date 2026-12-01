@@ -24,6 +24,8 @@ USAGE = """streamft - fine-tune models that do not fit
   streamft fit --model <dir|hf-id> [--gpu 6] [--seq 512]
   streamft prepare --model <dir> --save-quant checkpoints/<name>
   streamft train --model-dir checkpoints/<name> --sft --steps 30 [--seq 1024]
+  streamft train --model-dir checkpoints/<name> --sft --steps 2000 --save checkpoints/run --save-every 50
+  streamft train --model-dir checkpoints/<name> --sft --steps 2000 --resume checkpoints/run
   streamft data --model <dir|hf-id> --out data
   streamft cpu --model <small-model> --steps 20
   streamft synth --model <small-model> --n 50 --out data/synth.jsonl

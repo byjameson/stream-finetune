@@ -39,7 +39,7 @@ from streamft.disk_quant_store import (  # noqa: E402
     release_layer,
 )
 from streamft.autotune import plan_for  # noqa: E402
-from streamft.lora import count_lora_params, lora_state_dict  # noqa: E402
+from streamft.lora import adapter_geometry, count_lora_params, lora_state_dict  # noqa: E402
 from streamft.metrics import append_jsonl, now  # noqa: E402
 from streamft.stream_quant_lora import StreamingQuantLoRATrainer  # noqa: E402
 from streamft.stream_train import stream_eval_ce  # noqa: E402
@@ -195,6 +195,41 @@ def sft_schedule(rows, encode):
     return valid, dropped
 
 
+def sft_checkpoint_config(args, model_dir) -> dict:
+    """Geometry plus the data settings a resumed run should keep stable."""
+    return {
+        "r": args.lora_r,
+        "alpha": args.lora_alpha,
+        "targets": args.targets,
+        "base": Path(model_dir).name,
+        "seq": args.seq,
+        "dataset": args.dataset,
+        "train_size": args.train_size,
+        "eval_size": args.eval_size,
+        "lr": args.lr,
+    }
+
+
+def save_sft_checkpoint(save_dir, model, trainer, *, step: int, args, model_dir,
+                        losses, times, peaks, ce0, sha_before, wall_s):
+    """Write the adapter plus optimizer/step history for `--resume`."""
+    from streamft.checkpoint import save_checkpoint
+
+    return save_checkpoint(
+        save_dir, model, trainer.opt, step=step,
+        config=sft_checkpoint_config(args, model_dir),
+        history={
+            "losses": list(losses),
+            "times": list(times),
+            "peaks": list(peaks),
+            "ce_before": ce0,
+            "adapter_sha_before": sha_before,
+            "wall_s": round(wall_s, 1),
+        },
+        extra={"kind": "sft"},
+    )
+
+
 def _encode_chat(tokenizer, row: dict, seq: int):
     """Chat-template encode with the prompt tokens masked out of the loss."""
     messages = _format_messages(row)
@@ -305,11 +340,23 @@ def main() -> int:
     ap.add_argument("--train_size", type=int, default=256)
     ap.add_argument("--eval_size", type=int, default=8)
     ap.add_argument("--save", default="")
+    ap.add_argument("--save-every", type=int, default=50,
+                    help="write a resumable checkpoint every N steps when --save is set "
+                         "(0 = only at the end)")
+    ap.add_argument("--resume", default="",
+                    help="checkpoint dir from --save; continues to the total --steps "
+                         "target (SFT only). A dir with only adapter.pt is a warm start")
     ap.add_argument("--tag", default="disk_qlora")
     ap.add_argument("--verbose", action="store_true")
     args = ap.parse_args()
     if args.eval_seq <= 0:
         args.eval_seq = args.seq
+    if args.save_every < 0:
+        raise SystemExit("--save-every must be >= 0")
+    if args.resume and not args.sft:
+        raise SystemExit("--resume currently supports --sft runs only")
+    if args.resume and not args.save:
+        args.save = args.resume
 
     if args.prepare:
         return prepare(args.model, args.save_quant)
@@ -317,6 +364,50 @@ def main() -> int:
     model_dir = resolve_model(args.model_dir)
     print(f"[exp54] model_dir={Path(model_dir).name} steps={args.steps} seq={args.seq} "
           f"lora_r={args.lora_r} targets={args.targets} head={args.head}", flush=True)
+
+    resume_payload = None
+    resume_state = None
+    resume_meta: dict = {}
+    resume_history: dict = {}
+    resume_config: dict = {}
+    start_step = 0
+    if args.resume:
+        from streamft.checkpoint import load_resume
+
+        requested = (args.lora_r, args.lora_alpha, args.targets)
+        try:
+            resume_payload, resume_state, resume_meta, start_step, warm = load_resume(
+                user_path(args.resume))
+            rank, alpha, has_mlp = adapter_geometry(resume_state, resume_meta)
+        except (OSError, ValueError) as e:
+            raise SystemExit(f"[resume] {e}")
+        args.lora_r, args.lora_alpha = rank, alpha
+        args.targets = "all" if has_mlp else "attn"
+        if requested != (rank, alpha, args.targets):
+            print(f"[resume] using checkpoint geometry r={rank} alpha={alpha} "
+                  f"targets={args.targets} (CLI was r={requested[0]} alpha={requested[1]} "
+                  f"targets={requested[2]})", flush=True)
+        if args.steps <= start_step:
+            raise SystemExit(
+                f"[resume] checkpoint is already at step {start_step}; "
+                f"--steps {args.steps} would not add a step")
+        resume_history = dict((resume_payload or {}).get("history") or {})
+        resume_config = dict((resume_payload or {}).get("config") or {})
+        if warm:
+            print("[resume] no trainer_state.pt: warm start from adapter.pt at step 0",
+                  flush=True)
+        else:
+            print(f"[resume] {args.resume} at step {start_step}/{args.steps}", flush=True)
+            for key, value in (("dataset", args.dataset), ("seq", args.seq),
+                               ("train_size", args.train_size),
+                               ("eval_size", args.eval_size)):
+                if key in resume_config and resume_config[key] != value:
+                    print(f"[resume] warning: {key} changed "
+                          f"({resume_config[key]} -> {value}); row order/mask may differ",
+                          flush=True)
+            if "lr" in resume_config and resume_config["lr"] != args.lr:
+                print(f"[resume] warning: the checkpoint restores lr="
+                      f"{resume_config['lr']}; --lr {args.lr} is not applied", flush=True)
 
     t0 = time.time()
     compute_dtype = {"bf16": torch.bfloat16, "fp16": torch.float16,
@@ -332,6 +423,14 @@ def main() -> int:
         low_precision_shared=(args.shared_dtype == "as-stored"),
         compute_dtype=compute_dtype,
     )
+    if resume_state is not None:
+        from streamft.checkpoint import apply_checkpoint_adapter
+
+        try:
+            r, a, m = apply_checkpoint_adapter(model, resume_state, resume_meta)
+        except ValueError as e:
+            raise SystemExit(f"[resume] {e}")
+        print(f"[resume] adapter loaded (r={r} alpha={a} mlp={m})", flush=True)
     store = DiskQuantStore(model_dir, device="cuda")
 
     # Plan before anything is materialized: torch.cuda.mem_get_info() then sees
@@ -426,15 +525,32 @@ def main() -> int:
         verbose=args.verbose, stage=stage, release=release,
         cache_device=args.activation_cache,
     )
-    sha_before = adapter_sha(model)
+    if resume_payload is not None:
+        from streamft.checkpoint import load_optimizer, restore_rng
+
+        try:
+            load_optimizer(tr.opt, resume_payload)
+        except ValueError as e:
+            raise SystemExit(f"[resume] {e}")
+        restore_rng(resume_payload.get("rng"))
+        print("[resume] optimizer and RNG state restored", flush=True)
+    sha_before = resume_history.get("adapter_sha_before") or adapter_sha(model)
     print(f"[trainer] layers={len(tr.layers)} lora_params={tr.n_lora/1e6:.2f}M "
           f"tied={tr.tied} rss={host_rss_gb()}GB params={count_lora_params(model)/1e6:.2f}M",
           flush=True)
 
-    losses, times, peaks = [], [], []
+    losses = list(resume_history.get("losses") or [])
+    times = list(resume_history.get("times") or [])
+    peaks = list(resume_history.get("peaks") or [])
+    previous_wall = float(resume_history.get("wall_s") or 0.0)
+    if start_step and not (len(losses) == len(times) == len(peaks) == start_step):
+        raise SystemExit(
+            "[resume] trainer_state.pt history is inconsistent with its step "
+            f"({start_step}); refusing to resume a partial checkpoint")
     ce0 = ce1 = None
     wall = 0.0
     t_all = time.time()
+    save_dir = user_path(args.save) if args.save else None
 
     if args.sft:
         from datasets import load_dataset
@@ -453,7 +569,15 @@ def main() -> int:
                      for i in range(min(args.eval_size, len(ds) - len(train_rows)))]
         print(f"[sft] {Path(args.dataset).name} train={len(train_rows)} "
               f"eval={len(eval_rows)}", flush=True)
-        if eval_rows:
+        same_data = not resume_config or all(
+            resume_config.get(key, value) == value
+            for key, value in (("dataset", args.dataset), ("seq", args.seq),
+                               ("train_size", args.train_size),
+                               ("eval_size", args.eval_size)))
+        if same_data and resume_history.get("ce_before") is not None:
+            ce0 = float(resume_history["ce_before"])
+            print(f"[eval] before loss={ce0:.4f} (from checkpoint)", flush=True)
+        elif eval_rows:
             ce0 = _masked_eval(tr, eval_rows, tok, args.seq)
             print(f"[eval] before loss={ce0:.4f}", flush=True)
         else:
@@ -469,26 +593,64 @@ def main() -> int:
         if skipped_train:
             print(f"[sft] {skipped_train}/{len(train_rows)} rows dropped: the prompt is not "
                   f"an exact prefix of the templated row", flush=True)
-        for i in range(args.steps):
-            enc = _encode_chat(tok, valid_rows[i % len(valid_rows)], args.seq)
-            ids, labels = enc
-            ys = torch.full_like(ids, -100)
-            ys[:, :-1] = labels[:, 1:]
-            loss, dt, peak = tr.step(ids, ys, ignore_index=-100)
-            losses.append(round(loss, 6))
-            times.append(round(dt, 3))
-            peaks.append(round(peak, 3))
-            if adapt is not None:
-                adapt(peak, i)
-            if (i + 1) % 10 == 0:
-                print(f"[step] {i+1}/{args.steps} loss={loss:.4f} {dt:.2f}s "
-                      f"peak={peak:.2f}GB rss={host_rss_gb()}GB", flush=True)
-        if eval_rows:
+        prior_losses = len(losses)
+        try:
+            for i in range(start_step, args.steps):
+                enc = _encode_chat(tok, valid_rows[i % len(valid_rows)], args.seq)
+                ids, labels = enc
+                ys = torch.full_like(ids, -100)
+                ys[:, :-1] = labels[:, 1:]
+                loss, dt, peak = tr.step(ids, ys, ignore_index=-100)
+                losses.append(round(loss, 6))
+                times.append(round(dt, 3))
+                peaks.append(round(peak, 3))
+                if adapt is not None:
+                    adapt(peak, i)
+                if (i + 1) % 10 == 0:
+                    print(f"[step] {i+1}/{args.steps} loss={loss:.4f} {dt:.2f}s "
+                          f"peak={peak:.2f}GB rss={host_rss_gb()}GB", flush=True)
+                if (save_dir is not None and args.save_every > 0
+                        and (i + 1) % args.save_every == 0 and i + 1 < args.steps):
+                    save_sft_checkpoint(
+                        save_dir, model, tr, step=i + 1, args=args, model_dir=model_dir,
+                        losses=losses, times=times, peaks=peaks, ce0=ce0,
+                        sha_before=sha_before,
+                        wall_s=previous_wall + (time.time() - t_all))
+                    print(f"[save] step {i+1} -> {save_dir}", flush=True)
+        except KeyboardInterrupt:
+            done = len(losses) - prior_losses
+            if save_dir is not None:
+                try:
+                    save_sft_checkpoint(
+                        save_dir, model, tr, step=len(losses), args=args,
+                        model_dir=model_dir, losses=losses, times=times, peaks=peaks,
+                        ce0=ce0, sha_before=sha_before,
+                        wall_s=previous_wall + (time.time() - t_all))
+                    print(f"[save] interrupted at step {len(losses)} -> {save_dir}; "
+                          f"resume with --resume {args.save}", flush=True)
+                except Exception as e:
+                    print(f"[save] could not write interrupted checkpoint: {e}", flush=True)
+            print(f"[train] interrupted after {done} new step(s)", flush=True)
+            return 130
+        except Exception:
+            if save_dir is not None:
+                try:
+                    save_sft_checkpoint(
+                        save_dir, model, tr, step=len(losses), args=args,
+                        model_dir=model_dir, losses=losses, times=times, peaks=peaks,
+                        ce0=ce0, sha_before=sha_before,
+                        wall_s=previous_wall + (time.time() - t_all))
+                    print(f"[save] progress saved at step {len(losses)} -> {save_dir}; "
+                          f"resume with --resume {args.save}", flush=True)
+                except Exception as e:
+                    print(f"[save] could not write recovery checkpoint: {e}", flush=True)
+            raise
+        if eval_rows and ce0 is not None:
             ce1 = _masked_eval(tr, eval_rows, tok, args.seq)
             print(f"[eval] after loss={ce1:.4f} (delta {ce1-ce0:+.4f})", flush=True)
         else:
             ce1 = None
-        wall = time.time() - t_all
+        wall = previous_wall + (time.time() - t_all)
     else:
         tokens = load_tokens(str(user_path(args.data)))
         sampler = TrainSampler(tokens, args.seq, generator=torch.Generator().manual_seed(1234))
@@ -520,16 +682,22 @@ def main() -> int:
         wall = time.time() - t_all
 
     saved = None
-    if args.save:
-        save_path = user_path(args.save)
-        save_path.mkdir(parents=True, exist_ok=True)
-        torch.save(lora_state_dict(model), str(save_path / "adapter.pt"))
-        (save_path / "adapter_config.json").write_text(json.dumps({
-            "r": args.lora_r, "alpha": args.lora_alpha, "targets": args.targets,
-            "base": Path(model_dir).name,
-        }, indent=2), encoding="utf-8")
+    if save_dir is not None:
+        if args.sft:
+            save_sft_checkpoint(
+                save_dir, model, tr, step=len(losses), args=args, model_dir=model_dir,
+                losses=losses, times=times, peaks=peaks, ce0=ce0, sha_before=sha_before,
+                wall_s=wall)
+            print(f"[save] {save_dir} (step {len(losses)})", flush=True)
+        else:
+            save_dir.mkdir(parents=True, exist_ok=True)
+            torch.save(lora_state_dict(model), str(save_dir / "adapter.pt"))
+            (save_dir / "adapter_config.json").write_text(json.dumps({
+                "r": args.lora_r, "alpha": args.lora_alpha, "targets": args.targets,
+                "base": Path(model_dir).name,
+            }, indent=2), encoding="utf-8")
+            print(f"[save] {save_dir}", flush=True)
         saved = args.save
-        print(f"[save] {save_path}", flush=True)
 
     row = {
         "exp": "exp54_disk_qlora",
@@ -555,6 +723,8 @@ def main() -> int:
         "adapter_sha_before": sha_before,
         "adapter_sha_after": adapter_sha(model),
         "steps": len(losses),
+        "resumed_from_step": start_step,
+        "resumed": bool(args.resume),
         "sft_skipped": skipped_train if args.sft else 0,
         "seq": args.seq,
         "lr": args.lr,
