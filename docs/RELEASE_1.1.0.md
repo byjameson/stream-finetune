@@ -1,7 +1,13 @@
 # streamft 1.1.0: resumable SFT checkpoints
 
-Status: **unreleased**. This branch prepares 1.1.0; no package, tag or GitHub
-release has been published.
+Status: **released 2026-12-01**. PyPI, GitHub tag/release, dev.to, X and
+LinkedIn are published.
+
+- PyPI: <https://pypi.org/project/streamft/1.1.0/>
+- GitHub: <https://github.com/byjameson/stream-finetune/releases/tag/v1.1.0>
+- dev.to: <https://dev.to/mycute_97b39c4e34027570f9/streamft-110-resumable-sft-checkpoints-on-a-6-gb-gpu-1beo>
+- X: <https://x.com/aigokhan/status/2127802408738660438>
+- LinkedIn: <https://www.linkedin.com/feed/update/urn:li:activity:7533568283577311233/>
 
 Long SFT runs on a 6 GB card take hours. Before this release `--save` only wrote
 the adapter after the last step, so a crash, an OOM or Ctrl+C lost the whole run

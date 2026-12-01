@@ -18,17 +18,17 @@ streamft train --model-dir checkpoints/qwen0.5b_nf4 --sft --steps 20 --seq 512
 
 ## Published
 
-- GitHub release: <https://github.com/byjameson/stream-finetune/releases/tag/v1.0.5>
-- streamft PyPI: <https://pypi.org/project/streamft/1.0.5/>
+- GitHub release: <https://github.com/byjameson/stream-finetune/releases/tag/v1.1.0>
+- streamft PyPI: <https://pypi.org/project/streamft/1.1.0/>
 - Trainer guide: <https://github.com/byjameson/stream-finetune/blob/main/GUIDE_6GB_32B.md>
 - Full project map: <https://github.com/byjameson/stream-finetune/blob/main/docs/PROJECT_OVERVIEW.md>
 - 7B end-to-end demo: <https://github.com/byjameson/stream-finetune/blob/main/docs/DEMO_7B.md>
 
-## Next release (unreleased)
+## Latest release
 
 - **1.1.0** adds resumable SFT checkpoints (`--save-every`, `--resume`).
   Release notes: [`docs/RELEASE_1.1.0.md`](docs/RELEASE_1.1.0.md).
-- Target PyPI page after publishing: <https://pypi.org/project/streamft/1.1.0/>
+- PyPI: <https://pypi.org/project/streamft/1.1.0/>
 
 ## Contact
 
