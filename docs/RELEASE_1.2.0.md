@@ -7,7 +7,7 @@ LinkedIn are published.
 - GitHub: <https://github.com/byjameson/stream-finetune/releases/tag/v1.2.0>
 - dev.to: <https://dev.to/mycute_97b39c4e34027570f9/streamft-120-resumable-lm-shard-training-on-a-6-gb-gpu-314e>
 - X: <https://x.com/aigokhan/status/2127914803674907125>
-- LinkedIn: <https://www.linkedin.com/in/g%C3%B6khan-cava-874a32157/recent-activity/all/>
+- LinkedIn: <https://www.linkedin.com/feed/update/urn:li:activity:7533680694393401344/>
 
 1.1.0 made the SFT path resumable. 1.2.0 does the same for the LM-shard path
 (`--data`): the trainer now saves the adapter, AdamW state, loss history and
