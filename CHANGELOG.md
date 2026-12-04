@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased (1.2.1) - SFT drop diagnostics
+
+- `streamft train --sft` and `streamft cpu` now report **why** rows were
+  dropped: `longer_than_seq`, `prompt_mismatch`, `empty_mask` or
+  `invalid_row`, instead of claiming every drop was a template mismatch.
+- When rows are longer than `--seq`, the message says to rerun with a larger
+  `--seq`. Measured on `data/tool_use_sft/train_mbpp41_70.jsonl`: 48/130 rows
+  dropped at seq 512 were all truncation (46 fit at 768, 2 at 1024); at
+  seq 1024 zero rows are dropped.
+- `_encode_chat` / `sft_schedule` take an optional `reasons` list; existing
+  callers are unchanged.
+- Added `tests/test_streamft_drop_reasons.py`.
+
 ## Unreleased (1.2.0) - resumable LM-shard checkpoints
 
 - `streamft train --data ... --save DIR --save-every N` now writes the same

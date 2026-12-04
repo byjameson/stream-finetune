@@ -22,6 +22,7 @@ import hashlib
 import json
 import sys
 import time
+from collections import Counter
 from pathlib import Path
 
 import torch
@@ -173,12 +174,15 @@ def _format_messages(row: dict) -> list[dict]:
     ]
 
 
-def sft_schedule(rows, encode):
+def sft_schedule(rows, encode, reasons=None):
     """Split rows into trainable ones and a count of dropped ones.
 
     The caller loops `for i in range(steps)` over the returned rows, so `--steps N`
     always means N optimizer updates regardless of how many rows the prompt mask
     rejects. Kept separate from the training loop so it can be tested without a GPU.
+
+    `reasons` (optional list) collects one label per dropped row so the caller can
+    distinguish a row that is longer than `--seq` from a broken template.
     """
     valid = []
     dropped = 0
@@ -187,6 +191,8 @@ def sft_schedule(rows, encode):
             encoded = encode(row)
         except (KeyError, TypeError, ValueError):
             dropped += 1
+            if reasons is not None:
+                reasons.append("invalid_row")
             continue
         if encoded is None:
             dropped += 1
@@ -230,7 +236,7 @@ def save_sft_checkpoint(save_dir, model, trainer, *, step: int, args, model_dir,
     )
 
 
-def _encode_chat(tokenizer, row: dict, seq: int):
+def _encode_chat(tokenizer, row: dict, seq: int, reasons=None):
     """Chat-template encode with the prompt tokens masked out of the loss."""
     messages = _format_messages(row)
     full_text = tokenizer.apply_chat_template(messages, tokenize=False,
@@ -243,10 +249,18 @@ def _encode_chat(tokenizer, row: dict, seq: int):
     # The prompt must be an exact prefix of the templated row. If it is not, the mask
     # would silently cover nothing and the model would be trained on its own prompt, so
     # the example is dropped instead (and counted by the caller).
-    if len(prompt) >= len(full) or full[: len(prompt)] != prompt:
+    if len(prompt) >= len(full):
+        if reasons is not None:
+            reasons.append("longer_than_seq")
+        return None
+    if full[: len(prompt)] != prompt:
+        if reasons is not None:
+            reasons.append("prompt_mismatch")
         return None
     labels = [-100] * len(prompt) + list(full[len(prompt):])
     if len(labels) < 2 or all(v == -100 for v in labels):
+        if reasons is not None:
+            reasons.append("empty_mask")
         return None
     return (torch.tensor([full], dtype=torch.long),
             torch.tensor([labels], dtype=torch.long))
@@ -599,13 +613,26 @@ def main() -> int:
                   flush=True)
         # Filter once so `--steps N` means N optimizer updates, not "N attempts minus
         # whatever the mask rejected". A silently short run is a lie about the budget.
+        drop_reasons: list[str] = []
         valid_rows, skipped_train = sft_schedule(
-            train_rows, lambda r: _encode_chat(tok, r, args.seq))
+            train_rows,
+            lambda r: _encode_chat(tok, r, args.seq, drop_reasons),
+            reasons=drop_reasons)
         if not valid_rows:
             raise SystemExit("[sft] no training row has a valid prompt mask; refusing to run")
         if skipped_train:
-            print(f"[sft] {skipped_train}/{len(train_rows)} rows dropped: the prompt is not "
-                  f"an exact prefix of the templated row", flush=True)
+            counts = Counter(drop_reasons)
+            detail = ", ".join(f"{name}={counts[name]}" for name in sorted(counts))
+            print(f"[sft] {skipped_train}/{len(train_rows)} rows dropped ({detail})",
+                  flush=True)
+            if counts.get("longer_than_seq"):
+                print(f"[sft] {counts['longer_than_seq']} rows are longer than --seq "
+                      f"{args.seq}; rerun with a larger --seq to train on them",
+                      flush=True)
+            if counts.get("prompt_mismatch"):
+                print("[sft] prompt_mismatch means the chat template is not a stable "
+                      "prefix; keep the template identical between base and adapter",
+                      flush=True)
         prior_losses = len(losses)
         try:
             for i in range(start_step, args.steps):

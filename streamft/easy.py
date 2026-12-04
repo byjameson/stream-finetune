@@ -13,6 +13,7 @@ import json
 import random
 import re
 import time
+from collections import Counter
 from pathlib import Path
 
 import torch
@@ -84,13 +85,20 @@ def cpu_main(argv=None) -> int:
     eval_rows = [ds[len(train_rows) + i]
                  for i in range(min(args.eval_size, len(ds) - len(train_rows)))]
 
-    valid = [r for r in train_rows if _encode_chat(tok, r, args.seq) is not None]
+    reasons: list[str] = []
+    valid = [r for r in train_rows
+             if _encode_chat(tok, r, args.seq, reasons) is not None]
     dropped = len(train_rows) - len(valid)
     if not valid:
         raise SystemExit("[cpu] no training row has a valid prompt mask")
     if dropped:
-        print(f"[cpu] {dropped}/{len(train_rows)} rows dropped (prompt not a prefix)",
-              flush=True)
+        counts = Counter(reasons)
+        detail = ", ".join(f"{name}={counts[name]}" for name in sorted(counts))
+        print(f"[cpu] {dropped}/{len(train_rows)} rows dropped ({detail})", flush=True)
+        if counts.get("longer_than_seq"):
+            print(f"[cpu] {counts['longer_than_seq']} rows are longer than --seq "
+                  f"{args.seq}; rerun with a larger --seq to train on them",
+                  flush=True)
 
     ce0 = _eval_masked(model, eval_rows, tok, args.seq)
     print(f"[cpu] eval before {ce0:.4f}", flush=True)
