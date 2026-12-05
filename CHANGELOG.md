@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased (1.2.1) - SFT drop diagnostics
+## 1.2.1 - SFT drop diagnostics (2026-12-05)
 
 - `streamft train --sft` and `streamft cpu` now report **why** rows were
   dropped: `longer_than_seq`, `prompt_mismatch`, `empty_mask` or
