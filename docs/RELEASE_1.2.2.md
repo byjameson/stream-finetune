@@ -31,6 +31,9 @@ pip install streamft==1.2.2
 ```
 
 PyPI: <https://pypi.org/project/streamft/1.2.2/>
+Write-up: <https://dev.to/mycute_97b39c4e34027570f9/streamft-122-a-one-line-crash-fix-that-made-a-diagnostic-real-5ah3>
+X: <https://x.com/aigokhan/status/2130427476731994539>
+LinkedIn: <https://www.linkedin.com/feed/update/urn:li:activity:7536193469015285760/>
 
 ## Scope
 
