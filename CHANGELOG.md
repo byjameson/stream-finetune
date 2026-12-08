@@ -1,10 +1,15 @@
 # Changelog
 
-## Unreleased
+## 1.2.2 - fail-soft CPU SFT rows (2026-12-09)
 
 - `streamft cpu` now uses the same fail-soft SFT row filter as `train --sft`,
   so a malformed row is counted as `invalid_row` instead of aborting the run
-  before the drop report can be printed.
+  before the drop report can be printed. This makes the 1.2.1 `invalid_row`
+  diagnostic reachable on the CPU path.
+- Added the same `prompt_mismatch` guidance the GPU path already printed.
+- Added a regression test that drives the CPU path with one valid and one
+  malformed row and asserts `invalid_row=1` with exit code 0.
+- README version badge and PyPI links now match the package version.
 
 ## 1.2.1 - SFT drop diagnostics (2026-12-05)
 
