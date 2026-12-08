@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- `streamft cpu` now uses the same fail-soft SFT row filter as `train --sft`,
+  so a malformed row is counted as `invalid_row` instead of aborting the run
+  before the drop report can be printed.
+
 ## 1.2.1 - SFT drop diagnostics (2026-12-05)
 
 - `streamft train --sft` and `streamft cpu` now report **why** rows were

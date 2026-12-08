@@ -18,7 +18,11 @@ from pathlib import Path
 
 import torch
 
-from .cli import _encode_chat, _format_messages  # noqa: F401  (same masking rules)
+from .cli import (  # noqa: F401  (same masking rules)
+    _encode_chat,
+    _format_messages,
+    sft_schedule,
+)
 from .lora import apply_lora, lora_parameters, lora_state_dict
 
 
@@ -86,9 +90,12 @@ def cpu_main(argv=None) -> int:
                  for i in range(min(args.eval_size, len(ds) - len(train_rows)))]
 
     reasons: list[str] = []
-    valid = [r for r in train_rows
-             if _encode_chat(tok, r, args.seq, reasons) is not None]
-    dropped = len(train_rows) - len(valid)
+    # Same fail-soft schedule as `train --sft`: a malformed row is a counted
+    # `invalid_row` drop, not an exception that aborts the whole CPU run.
+    valid, dropped = sft_schedule(
+        train_rows,
+        lambda r: _encode_chat(tok, r, args.seq, reasons),
+        reasons=reasons)
     if not valid:
         raise SystemExit("[cpu] no training row has a valid prompt mask")
     if dropped:
@@ -98,6 +105,10 @@ def cpu_main(argv=None) -> int:
         if counts.get("longer_than_seq"):
             print(f"[cpu] {counts['longer_than_seq']} rows are longer than --seq "
                   f"{args.seq}; rerun with a larger --seq to train on them",
+                  flush=True)
+        if counts.get("prompt_mismatch"):
+            print("[cpu] prompt_mismatch means the chat template is not a stable "
+                  "prefix; keep the template identical between base and adapter",
                   flush=True)
 
     ce0 = _eval_masked(model, eval_rows, tok, args.seq)

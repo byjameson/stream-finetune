@@ -58,3 +58,66 @@ def test_schedule_records_invalid_rows():
         rows, lambda r: _encode_chat(tok, r, 8, reasons), reasons=reasons)
     assert len(valid) == 1 and dropped == 1
     assert reasons == ["invalid_row"]
+
+
+def test_cpu_main_drops_malformed_rows_instead_of_aborting(
+        tmp_path, monkeypatch, capsys):
+    """`streamft cpu` must fail soft like `train --sft` and count invalid_row."""
+    import sys
+    import types
+
+    import torch
+    from torch import nn
+
+    from streamft import easy
+
+    class _CpuTok:
+        pad_token = None
+        eos_token = "</s>"
+
+    class _Dataset:
+        def __init__(self, rows):
+            self.rows = rows
+
+        def shuffle(self, seed):
+            return self
+
+        def __len__(self):
+            return len(self.rows)
+
+        def __getitem__(self, index):
+            return self.rows[index]
+
+    class _Model(nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.weight = nn.Parameter(torch.ones(()))
+
+        def forward(self, input_ids=None, labels=None):
+            return types.SimpleNamespace(loss=self.weight.square().sum())
+
+    def _encode(tok, row, seq, reasons=None):
+        if not row.get("messages"):
+            raise ValueError("messages row has no usable turns")
+        return (torch.tensor([[1, 2, 3]]), torch.tensor([[-100, 2, 3]]))
+
+    rows = [_row(), {"messages": []}]
+    datasets = types.ModuleType("datasets")
+    datasets.load_dataset = lambda *args, **kwargs: _Dataset(rows)
+    transformers = types.ModuleType("transformers")
+    transformers.AutoTokenizer = types.SimpleNamespace(
+        from_pretrained=lambda _name: _CpuTok())
+    monkeypatch.setitem(sys.modules, "datasets", datasets)
+    monkeypatch.setitem(sys.modules, "transformers", transformers)
+    monkeypatch.setattr(easy, "_load_tiny", lambda _name: _Model())
+    monkeypatch.setattr(easy, "apply_lora", lambda model, **kwargs: model)
+    monkeypatch.setattr(easy, "lora_parameters", lambda model: list(model.parameters()))
+    monkeypatch.setattr(easy, "_encode_chat", _encode)
+    monkeypatch.setattr(easy, "_eval_masked", lambda *args, **kwargs: 1.0)
+    monkeypatch.chdir(tmp_path)
+
+    code = easy.cpu_main(["--model", "tiny", "--train_size", "2", "--eval_size", "0",
+                          "--steps", "1", "--seq", "8"])
+    assert code == 0
+    out = capsys.readouterr().out
+    assert "1/2 rows dropped (invalid_row=1)" in out
