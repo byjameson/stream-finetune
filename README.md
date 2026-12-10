@@ -482,6 +482,7 @@ URLs. The engine lived at `experiments/exp54_disk_qlora.py` + `lcsa/` until the 
 
 ## Articles
 
+- [Streamft 1.2.3: the no-GPU loop now closes](https://dev.to/mycute_97b39c4e34027570f9/streamft-123-the-no-gpu-loop-now-closes-2272)
 - [Streamft 1.2.2: a one-line crash fix that made a diagnostic real](https://dev.to/mycute_97b39c4e34027570f9/streamft-122-a-one-line-crash-fix-that-made-a-diagnostic-real-5ah3)
 - [Fine-tuning a 32B model on a 6 GB laptop GPU — and the three measurements that nearly fooled me](https://dev.to/mycute_97b39c4e34027570f9/fine-tuning-a-32b-model-on-a-6-gb-laptop-gpu-and-the-three-measurements-that-nearly-fooled-me-2ojm)
 - [Running a 4B model in 6 GB and training 3B parameters on a laptop](https://dev.to/mycute_97b39c4e34027570f9/running-a-4b-model-in-6-gb-and-training-3b-parameters-on-a-laptop-4al)

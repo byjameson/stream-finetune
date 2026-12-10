@@ -44,6 +44,7 @@ pip install streamft==1.2.3
 ```
 
 PyPI: <https://pypi.org/project/streamft/1.2.3/>
+Write-up: <https://dev.to/mycute_97b39c4e34027570f9/streamft-123-the-no-gpu-loop-now-closes-2272>
 
 ## Scope
 
