@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.2.3 - CPU on-ramp parity (2026-12-10)
+
+- `streamft cpu` evaluation is now fail-soft: a malformed or unmaskable
+  held-out row is skipped and counted instead of aborting the run. This closes
+  the gap left open in 1.2.2.
+- `streamft cpu --dataset` now accepts local `.jsonl` files using the same
+  `load_dataset("json", data_files=...)` branch as `train --sft`. A file made
+  by `streamft synth --out data/synth.jsonl` can now be trained on the CPU
+  without an intermediate Hub dataset.
+- Added regression tests for skipped eval rows and local-JSONL loading.
+- Fixed the repository `NOTICE` so it describes streamft instead of the Atom
+  Zero chat corpus.
+
 ## 1.2.2 - fail-soft CPU SFT rows (2026-12-09)
 
 - `streamft cpu` now uses the same fail-soft SFT row filter as `train --sft`,
@@ -24,7 +37,7 @@
   callers are unchanged.
 - Added `tests/test_streamft_drop_reasons.py`.
 
-## Unreleased (1.2.0) - resumable LM-shard checkpoints
+## 1.2.0 - resumable LM-shard checkpoints
 
 - `streamft train --data ... --save DIR --save-every N` now writes the same
   atomic `trainer_state.pt` / `adapter.pt` / `adapter_config.json` triple as the

@@ -40,10 +40,15 @@ def _load_tiny(model_dir: str):
 @torch.no_grad()
 def _eval_masked(model, rows, tok, seq: int) -> float:
     model.eval()
-    total, n = 0.0, 0
+    total, n, skipped = 0.0, 0, 0
     for row in rows:
-        enc = _encode_chat(tok, row, seq)
+        try:
+            enc = _encode_chat(tok, row, seq)
+        except (KeyError, TypeError, ValueError):
+            skipped += 1
+            continue
         if enc is None:
+            skipped += 1
             continue
         ids, labels = enc
         loss = model(input_ids=ids, labels=labels).loss
@@ -51,6 +56,9 @@ def _eval_masked(model, rows, tok, seq: int) -> float:
         total += float(loss) * v
         n += v
     model.train()
+    if skipped:
+        print(f"[cpu] skipped {skipped}/{len(rows)} eval rows: invalid or "
+              f"unmaskable prompt", flush=True)
     if n == 0:
         raise RuntimeError("no eval row has a valid prompt mask")
     return total / n
@@ -84,10 +92,17 @@ def cpu_main(argv=None) -> int:
     print(f"[cpu] {args.model} loaded in {time.time()-t0:.1f}s, "
           f"{sum(p.numel() for p in params)/1e6:.2f}M adapter params", flush=True)
 
-    ds = load_dataset(args.dataset, split="train").shuffle(seed=1234)
+    if str(args.dataset).lower().endswith(".jsonl"):
+        # local {"instruction","response"} file, e.g. from `streamft synth`
+        ds = load_dataset("json", data_files=args.dataset,
+                          split="train").shuffle(seed=1234)
+    else:
+        ds = load_dataset(args.dataset, split="train").shuffle(seed=1234)
     train_rows = [ds[i] for i in range(min(args.train_size, len(ds)))]
     eval_rows = [ds[len(train_rows) + i]
                  for i in range(min(args.eval_size, len(ds) - len(train_rows)))]
+    print(f"[cpu] {Path(args.dataset).name} train={len(train_rows)} "
+          f"eval={len(eval_rows)}", flush=True)
 
     reasons: list[str] = []
     # Same fail-soft schedule as `train --sft`: a malformed row is a counted

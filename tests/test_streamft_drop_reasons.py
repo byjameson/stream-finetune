@@ -121,3 +121,92 @@ def test_cpu_main_drops_malformed_rows_instead_of_aborting(
     assert code == 0
     out = capsys.readouterr().out
     assert "1/2 rows dropped (invalid_row=1)" in out
+
+
+def test_eval_masked_skips_malformed_rows(monkeypatch, capsys):
+    import torch
+    from torch import nn
+
+    from streamft import easy
+
+    class _Model(nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.weight = nn.Parameter(torch.ones(()))
+
+        def forward(self, input_ids=None, labels=None):
+            return SimpleNamespace(loss=self.weight.square().sum())
+
+    def _encode(tok, row, seq, reasons=None):
+        if row.get("bad"):
+            raise ValueError("invalid row")
+        return (torch.tensor([[1, 2, 3]]), torch.tensor([[-100, 2, 3]]))
+
+    monkeypatch.setattr(easy, "_encode_chat", _encode)
+    loss = easy._eval_masked(_Model(), [{"bad": True}, {"bad": False}],
+                             object(), 8)
+    assert loss == 1.0
+    assert "skipped 1/2 eval rows" in capsys.readouterr().out
+
+
+def test_cpu_main_accepts_local_jsonl(tmp_path, monkeypatch):
+    import sys
+    import types
+
+    import torch
+    from torch import nn
+
+    from streamft import easy
+
+    class _CpuTok:
+        pad_token = None
+        eos_token = "</s>"
+
+    class _Dataset:
+        def shuffle(self, seed):
+            return self
+
+        def __len__(self):
+            return 1
+
+        def __getitem__(self, index):
+            return _row()
+
+    class _Model(nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.weight = nn.Parameter(torch.ones(()))
+
+        def forward(self, input_ids=None, labels=None):
+            return types.SimpleNamespace(loss=self.weight.square().sum())
+
+    calls = []
+
+    def _load_dataset(*args, **kwargs):
+        calls.append((args, kwargs))
+        return _Dataset()
+
+    datasets = types.ModuleType("datasets")
+    datasets.load_dataset = _load_dataset
+    transformers = types.ModuleType("transformers")
+    transformers.AutoTokenizer = types.SimpleNamespace(
+        from_pretrained=lambda _name: _CpuTok())
+    monkeypatch.setitem(sys.modules, "datasets", datasets)
+    monkeypatch.setitem(sys.modules, "transformers", transformers)
+    monkeypatch.setattr(easy, "_load_tiny", lambda _name: _Model())
+    monkeypatch.setattr(easy, "apply_lora", lambda model, **kwargs: model)
+    monkeypatch.setattr(easy, "lora_parameters", lambda model: list(model.parameters()))
+    monkeypatch.setattr(easy, "_encode_chat", lambda *args, **kwargs: (
+        torch.tensor([[1, 2, 3]]), torch.tensor([[-100, 2, 3]])))
+    monkeypatch.setattr(easy, "_eval_masked", lambda *args, **kwargs: 1.0)
+    monkeypatch.chdir(tmp_path)
+
+    dataset = tmp_path / "synth.jsonl"
+    code = easy.cpu_main(["--model", "tiny", "--dataset", str(dataset),
+                          "--train_size", "1", "--eval_size", "0",
+                          "--steps", "1", "--seq", "8"])
+    assert code == 0
+    assert calls
+    assert calls[0][0] == ("json",)
+    assert calls[0][1]["data_files"] == str(dataset)
+    assert calls[0][1]["split"] == "train"

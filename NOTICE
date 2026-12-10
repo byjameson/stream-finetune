@@ -1,24 +1,14 @@
-Atom Zero
-Copyright 2026 Atom Zero contributors
+Streamft
+Copyright 2026 Streamft contributors
 
-Code and model weights in this repository are released under the Apache
-License, Version 2.0 (see LICENSE).
+The streamft package is released under the Apache License, Version 2.0
+(see LICENSE).
 
-Training data attribution
--------------------------
+Streamft is a training library. It does not ship a chat corpus, a base
+model, or trained weights. Datasets, tokenizers and base models that users
+point the trainer at remain governed by their original licences and dataset
+cards; this notice does not replace those terms.
 
-The from-scratch chat corpus is derived from filtered text from these sources.
-The dataset cards and their original licences govern the source text; this
-notice is attribution, not a replacement for those terms.
-
-- HuggingFaceTB/smol-smoltalk and HuggingFaceTB/smoltalk
-  (see the dataset cards for per-subset terms)
-- HuggingFaceH4/ultrachat_200k (MIT)
-- OpenAssistant/oasst2 (Apache-2.0)
-- databricks/databricks-dolly-15k (CC BY-SA 3.0)
-- roneneldan/TinyStories (CDLA-Sharing-1.0)
-- Synthetic memory/task dialogues generated in this repository
-
-The source datasets do not endorse this project. Review each dataset card and
-the data-licence checklist before redistributing a checkpoint or a hosted
-service. See docs/PUBLIC_RELEASE_CHECKLIST.md and docs/RELEASE_DECISIONS.md.
+The source datasets and models referenced in examples do not endorse this
+project. Review each dataset card and model card before redistributing a
+checkpoint or serving a trained model.
