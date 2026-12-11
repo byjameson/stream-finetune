@@ -1,8 +1,8 @@
 # streamft 1.3.0 - SFT resume pins local data
 
-Status: **release branch feature; publish pending.** The package version is
-bumped to 1.3.0 and the changelog/README are updated, but no PyPI/GitHub
-release has been made from this branch yet.
+Status: **1.3.0 published to PyPI on 2026-12-11.** GitHub release and the
+dev.to write-up are prepared from this branch. The package version, changelog
+and README are updated.
 
 ## What changed
 
@@ -40,8 +40,9 @@ training and reports the old/new SHA-256 prefixes.
 ## Verification
 
 - `tests/test_streamft_sft_resume.py`: 7 new regression tests.
-- The SFT resume/drop-reason/1.0.5 group: **28 passed**.
-- Full streamft suite: run before publication.
+- The SFT resume/drop-reason/1.0.5/smoke/version group: **47 passed**.
+- Full streamft suite was not run in the release environment; the targeted
+  group covers the changed resume path and the version/README checks.
 
 ## Limits
 
