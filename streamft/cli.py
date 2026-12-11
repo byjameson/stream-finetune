@@ -202,8 +202,19 @@ def sft_schedule(rows, encode, reasons=None):
     return valid, dropped
 
 
-def sft_checkpoint_config(args, model_dir) -> dict:
-    """Geometry plus the data settings a resumed run should keep stable."""
+_FINGERPRINT_UNSET = object()
+
+
+def sft_checkpoint_config(args, model_dir, data_fingerprint=_FINGERPRINT_UNSET) -> dict:
+    """Geometry plus the data settings a resumed run should keep stable.
+
+    `data_fingerprint` is the pin computed once when the run starts; every save
+    must reuse it so replacing the JSONL mid-run cannot re-pin later checkpoints
+    to rows the model never trained on. Omitted means "compute from args.dataset"
+    for callers outside the training loop.
+    """
+    if data_fingerprint is _FINGERPRINT_UNSET:
+        data_fingerprint = sft_data_fingerprint(args.dataset)
     return {
         "r": args.lora_r,
         "alpha": args.lora_alpha,
@@ -214,18 +225,20 @@ def sft_checkpoint_config(args, model_dir) -> dict:
         "train_size": args.train_size,
         "eval_size": args.eval_size,
         "lr": args.lr,
-        "data": sft_data_fingerprint(args.dataset),
+        "data": data_fingerprint,
     }
 
 
 def save_sft_checkpoint(save_dir, model, trainer, *, step: int, args, model_dir,
-                        losses, times, peaks, ce0, sha_before, wall_s):
+                        losses, times, peaks, ce0, sha_before, wall_s,
+                        data_fingerprint=_FINGERPRINT_UNSET):
     """Write the adapter plus optimizer/step history for `--resume`."""
     from streamft.checkpoint import save_checkpoint
 
     return save_checkpoint(
         save_dir, model, trainer.opt, step=step,
-        config=sft_checkpoint_config(args, model_dir),
+        config=sft_checkpoint_config(
+            args, model_dir, data_fingerprint=data_fingerprint),
         history={
             "losses": list(losses),
             "times": list(times),
@@ -381,6 +394,11 @@ def main() -> int:
     print(f"[exp54] model_dir={Path(model_dir).name} steps={args.steps} seq={args.seq} "
           f"lora_r={args.lora_r} targets={args.targets} head={args.head}", flush=True)
 
+    # Pin the SFT rows before resume validation or dataset load. Later saves must
+    # record the data the model actually trained on, even if the JSONL is
+    # replaced while the run is in progress.
+    sft_fingerprint = sft_data_fingerprint(args.dataset) if args.sft else None
+
     resume_payload = None
     resume_state = None
     resume_meta: dict = {}
@@ -423,7 +441,7 @@ def main() -> int:
 
                 try:
                     warning = validate_sft_resume(
-                        resume_config, sft_data_fingerprint(args.dataset),
+                        resume_config, sft_fingerprint,
                         args.dataset)
                 except ValueError as e:
                     raise SystemExit(f"[resume] {e}")
@@ -667,7 +685,8 @@ def main() -> int:
                         save_dir, model, tr, step=i + 1, args=args, model_dir=model_dir,
                         losses=losses, times=times, peaks=peaks, ce0=ce0,
                         sha_before=sha_before,
-                        wall_s=previous_wall + (time.time() - t_all))
+                        wall_s=previous_wall + (time.time() - t_all),
+                        data_fingerprint=sft_fingerprint)
                     print(f"[save] step {i+1} -> {save_dir}", flush=True)
         except KeyboardInterrupt:
             done = len(losses) - prior_losses
@@ -677,7 +696,8 @@ def main() -> int:
                         save_dir, model, tr, step=len(losses), args=args,
                         model_dir=model_dir, losses=losses, times=times, peaks=peaks,
                         ce0=ce0, sha_before=sha_before,
-                        wall_s=previous_wall + (time.time() - t_all))
+                        wall_s=previous_wall + (time.time() - t_all),
+                        data_fingerprint=sft_fingerprint)
                     print(f"[save] interrupted at step {len(losses)} -> {save_dir}; "
                           f"resume with --resume {args.save}", flush=True)
                 except Exception as e:
@@ -691,7 +711,8 @@ def main() -> int:
                         save_dir, model, tr, step=len(losses), args=args,
                         model_dir=model_dir, losses=losses, times=times, peaks=peaks,
                         ce0=ce0, sha_before=sha_before,
-                        wall_s=previous_wall + (time.time() - t_all))
+                        wall_s=previous_wall + (time.time() - t_all),
+                        data_fingerprint=sft_fingerprint)
                     print(f"[save] progress saved at step {len(losses)} -> {save_dir}; "
                           f"resume with --resume {args.save}", flush=True)
                 except Exception as e:
@@ -754,7 +775,7 @@ def main() -> int:
             save_sft_checkpoint(
                 save_dir, model, tr, step=len(losses), args=args, model_dir=model_dir,
                 losses=losses, times=times, peaks=peaks, ce0=ce0, sha_before=sha_before,
-                wall_s=wall)
+                wall_s=wall, data_fingerprint=sft_fingerprint)
             print(f"[save] {save_dir} (step {len(losses)})", flush=True)
         # The LM path writes adapter.pt + adapter_config.json + trainer_state.pt
         # inside train_lm_shard (periodically and once at the final step).

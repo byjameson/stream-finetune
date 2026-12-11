@@ -5,9 +5,13 @@ import json
 from types import SimpleNamespace
 
 import pytest
+import torch
+from torch import nn
 
-from streamft.cli import sft_checkpoint_config
+from streamft.checkpoint import load_checkpoint
+from streamft.cli import save_sft_checkpoint, sft_checkpoint_config
 from streamft.lm_resume import sft_data_fingerprint, validate_sft_resume
+from streamft.lora import apply_lora
 
 
 def _write(path, rows):
@@ -77,3 +81,65 @@ def test_sft_checkpoint_config_pins_local_data(tmp_path):
 def test_sft_checkpoint_config_leaves_hub_data_unpinned():
     config = sft_checkpoint_config(_args("dolly"), "checkpoints/tiny")
     assert config["data"] is None
+
+
+def test_sft_checkpoint_config_accepts_the_pinned_fingerprint(tmp_path):
+    path = _write(tmp_path / "train.jsonl", [{"messages": []}])
+    pinned = sft_data_fingerprint(str(path))
+    _write(path, [{"messages": [{"role": "user", "content": "B"}]}])
+    config = sft_checkpoint_config(
+        _args(str(path)), "checkpoints/tiny", data_fingerprint=pinned)
+    assert config["data"] == pinned
+
+
+class _Tiny(nn.Module):
+    def __init__(self):
+        super().__init__()
+        self.self_attn = nn.Module()
+        self.self_attn.q_proj = nn.Linear(8, 8, bias=False)
+
+    def forward(self, x):
+        return self.self_attn.q_proj(x)
+
+
+def test_saves_reuse_the_fingerprint_pinned_at_run_start(tmp_path):
+    """Replacing the JSONL mid-run must not re-pin later checkpoints to it."""
+    path = _write(tmp_path / "train.jsonl", [{"messages": []}])
+    pinned = sft_data_fingerprint(str(path))
+    args = _args(str(path))
+    model = apply_lora(_Tiny(), r_attn=2, alpha_attn=4)
+    trainer = SimpleNamespace(opt=torch.optim.AdamW(
+        [p for p in model.parameters() if p.requires_grad], lr=1e-3))
+    run = tmp_path / "run"
+
+    def save(step, losses):
+        save_sft_checkpoint(
+            run, model, trainer, step=step, args=args,
+            model_dir="checkpoints/tiny", losses=losses,
+            times=[0.1] * len(losses), peaks=[0.5] * len(losses), ce0=None,
+            sha_before="", wall_s=0.0, data_fingerprint=pinned)
+
+    save(1, [1.0])
+    first = load_checkpoint(run)["config"]["data"]
+
+    _write(path, [{"messages": [{"role": "user", "content": "B"}]}])
+    replaced = sft_data_fingerprint(str(path))
+    assert replaced["sha256"] != pinned["sha256"]
+    save(2, [1.0, 0.9])
+    second = load_checkpoint(run)["config"]["data"]
+
+    assert first == pinned
+    assert second == pinned
+
+
+def test_pinned_local_checkpoint_rejects_hub_or_missing_data(tmp_path):
+    path = _write(tmp_path / "train.jsonl", [{"messages": []}])
+    pinned = sft_data_fingerprint(str(path))
+    with pytest.raises(ValueError, match="SFT data changed"):
+        validate_sft_resume({"data": pinned}, None, "dolly")
+    missing = tmp_path / "missing.jsonl"
+    with pytest.raises(ValueError, match="SFT data changed"):
+        validate_sft_resume(
+            {"data": pinned}, sft_data_fingerprint(str(missing)), str(missing))
+    assert validate_sft_resume(
+        {"data": pinned}, sft_data_fingerprint(str(path)), str(path)) is None
