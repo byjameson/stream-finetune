@@ -24,7 +24,7 @@ The training tag written to the evidence log stays ``exp54_disk_qlora`` so that 
 and new rows are directly comparable.
 """
 
-__version__ = "1.3.1"
+__version__ = "1.4.0"
 
 __all__ = [
     "autotune",

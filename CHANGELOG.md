@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.4.0 - CPU checkpoint/resume (2026-12-12)
+
+- `streamft cpu` now supports `--save-every N` and `--resume DIR`. The full
+  checkpoint (adapter, optimizer, RNG, step and loss/time history) is written
+  at the interval, on `KeyboardInterrupt`, on an unexpected exception, and at
+  the final step; `--resume` continues to the total `--steps`.
+- A checkpoint pinned to a local JSONL is validated with the same SHA-256
+  fingerprint as the SFT path; a changed file is refused. Legacy adapter-only
+  saves load as a step-0 warm start with an explicit warning.
+- `--save-every 0` keeps the old "final save only" behavior. The `adapter.pt`
+  content is unchanged, so `merge`, `serve` and `adapter` remain compatible.
+- Includes the 1.3.1 fixes: the SFT data pin is computed once at run start and
+  `streamft merge` reads packed/plain/wrapped adapters through the shared
+  reader.
+- Tests: `tests/test_streamft_cpu_resume.py` (8 tests); the targeted CPU/SFT/
+  checkpoint group passes **32 tests**; the full suite collects **258** tests.
+- Release notes: [`docs/RELEASE_1.4.0.md`](docs/RELEASE_1.4.0.md).
+
 ## 1.3.1 - SFT pin at run start + merge adapter formats (2026-12-11)
 
 - `streamft train --sft` now computes the local `--dataset` fingerprint once at

@@ -1,6 +1,6 @@
 # streamft - fine-tune models that do not fit in VRAM
 
-[![release](https://img.shields.io/badge/release-1.3.1-2b6f6a)](#) [![tests](https://img.shields.io/badge/tests-250-6b4a8a)](#) [![license](https://img.shields.io/badge/license-Apache--2.0-555)](#)
+[![release](https://img.shields.io/badge/release-1.4.0-2b6f6a)](#) [![tests](https://img.shields.io/badge/tests-258-6b4a8a)](#) [![license](https://img.shields.io/badge/license-Apache--2.0-555)](#)
 
 > Stream a pre-quantized NF4 model from disk, materialize one transformer block
 > on the GPU at a time, and train a LoRA adapter on a 6 GB laptop.
@@ -18,26 +18,37 @@ streamft train --model-dir checkpoints/qwen0.5b_nf4 --sft --steps 20 --seq 512
 
 ## Published
 
-- GitHub release: <https://github.com/byjameson/stream-finetune/releases/tag/v1.3.1>
-- streamft PyPI: <https://pypi.org/project/streamft/1.3.1/>
+- GitHub release: <https://github.com/byjameson/stream-finetune/releases/tag/v1.4.0>
+- streamft PyPI: <https://pypi.org/project/streamft/1.4.0/>
 - Trainer guide: <https://github.com/byjameson/stream-finetune/blob/main/GUIDE_6GB_32B.md>
 - Full project map: <https://github.com/byjameson/stream-finetune/blob/main/docs/PROJECT_OVERVIEW.md>
 - 7B end-to-end demo: <https://github.com/byjameson/stream-finetune/blob/main/docs/DEMO_7B.md>
 
 ## Latest release
 
+- **1.4.0** adds checkpoint/resume to `streamft cpu`: `--save-every N` writes a
+  resumable checkpoint (adapter, optimizer, RNG, step and loss history) and
+  `--resume DIR` continues to the total `--steps`; KeyboardInterrupt and crash
+  recovery saves are included. Legacy adapter-only saves load as a step-0 warm
+  start with a warning. The SFT data pin and merge reader fixes from 1.3.1 are
+  included. Checkpoint format is unchanged.
+  Release notes: [`docs/RELEASE_1.4.0.md`](docs/RELEASE_1.4.0.md).
+- PyPI: <https://pypi.org/project/streamft/1.4.0/>
+- Write-up: to be added after the 1.4.0 dev.to post.
+
+### Previous
+
 - **1.3.1** pins the SFT dataset fingerprint once at run start, so later
   checkpoint saves cannot re-pin rows the model never trained on. A checkpoint
   pinned to a local JSONL refuses to resume against a Hub name or an unreadable
   local file. `streamft merge` now reads packed 8/4/2-bit `.pt`, plain
   `adapter.pt` and `{"lora": ..., "config": ...}` files through the shared
-  adapter reader. Checkpoint format is unchanged; legacy checkpoints still warn
-  once and keep the old resume behavior.
+  adapter reader.
   Release notes: [`docs/RELEASE_1.3.1.md`](docs/RELEASE_1.3.1.md).
 - PyPI: <https://pypi.org/project/streamft/1.3.1/>
 - Write-up: <https://dev.to/mycute_97b39c4e34027570f9/resuming-an-sft-run-should-never-silently-switch-datasets-1bbo>
 
-### Previous
+### 1.3.0
 
 - **1.3.0** pins a local SFT `--dataset` by SHA-256 in the checkpoint: resuming
   with a changed JSONL is refused instead of silently continuing on a different
