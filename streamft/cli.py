@@ -42,6 +42,7 @@ from streamft.disk_quant_store import (  # noqa: E402
 from streamft.autotune import plan_for  # noqa: E402
 from streamft.lora import adapter_geometry, count_lora_params  # noqa: E402
 from streamft.metrics import append_jsonl, now  # noqa: E402
+from streamft.lm_resume import sft_data_fingerprint  # noqa: E402
 from streamft.stream_quant_lora import StreamingQuantLoRATrainer  # noqa: E402
 from streamft.stream_train import stream_eval_ce  # noqa: E402
 
@@ -213,6 +214,7 @@ def sft_checkpoint_config(args, model_dir) -> dict:
         "train_size": args.train_size,
         "eval_size": args.eval_size,
         "lr": args.lr,
+        "data": sft_data_fingerprint(args.dataset),
     }
 
 
@@ -417,6 +419,16 @@ def main() -> int:
                 if resume_config.get("mode") == "lm":
                     raise SystemExit("[resume] checkpoint is an LM-shard run; "
                                      "drop --sft to resume it")
+                from streamft.lm_resume import validate_sft_resume
+
+                try:
+                    warning = validate_sft_resume(
+                        resume_config, sft_data_fingerprint(args.dataset),
+                        args.dataset)
+                except ValueError as e:
+                    raise SystemExit(f"[resume] {e}")
+                if warning:
+                    print(f"[resume] warning: {warning}", flush=True)
                 for key, value in (("dataset", args.dataset), ("seq", args.seq),
                                    ("train_size", args.train_size),
                                    ("eval_size", args.eval_size)):

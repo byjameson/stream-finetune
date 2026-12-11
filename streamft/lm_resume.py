@@ -198,3 +198,38 @@ def train_lm_shard(trainer, model, sampler, *, start_step: int, total_steps: int
         save(len(losses))
         log(f"[save] {save_dir} (step {len(losses)})", flush=True)
     return 0
+
+def sft_data_fingerprint(dataset: str) -> dict | None:
+    """Content fingerprint for a local SFT JSONL; None for Hub datasets."""
+    if not dataset:
+        return None
+    p = Path(dataset).expanduser()
+    if not p.is_file():
+        return None
+    stat = p.stat()
+    return {"name": p.name, "bytes": int(stat.st_size), "sha256": file_sha256(p)}
+
+
+def validate_sft_resume(config: dict | None, fingerprint: dict | None,
+                        dataset: str = "") -> str | None:
+    """Reject a resume whose local SFT file changed content.
+
+    Returns a warning for a checkpoint written before data fingerprints existed;
+    raises ValueError on a mismatch. Hub datasets have no fingerprint and are
+    left to the existing dataset/seq/train_size warnings.
+    """
+    if not fingerprint:
+        return None
+    saved = (config or {}).get("data")
+    if not isinstance(saved, dict) or not saved.get("sha256"):
+        return ("checkpoint has no SFT data fingerprint; cannot verify that "
+                f"{dataset or fingerprint.get('name', '?')} is unchanged")
+    if (str(saved.get("sha256")) != str(fingerprint.get("sha256"))
+            or int(saved.get("bytes", -1)) != int(fingerprint.get("bytes", -2))):
+        raise ValueError(
+            "SFT data changed: "
+            f"{saved.get('name', dataset or '?')} "
+            f"{str(saved.get('sha256'))[:12]} -> "
+            f"{str(fingerprint.get('sha256'))[:12]}; "
+            "refusing to resume on a different row set")
+    return None

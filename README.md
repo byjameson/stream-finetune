@@ -1,6 +1,6 @@
 # streamft - fine-tune models that do not fit in VRAM
 
-[![release](https://img.shields.io/badge/release-1.2.3-2b6f6a)](#) [![tests](https://img.shields.io/badge/tests-234-6b4a8a)](#) [![license](https://img.shields.io/badge/license-Apache--2.0-555)](#)
+[![release](https://img.shields.io/badge/release-1.3.0-2b6f6a)](#) [![tests](https://img.shields.io/badge/tests-234-6b4a8a)](#) [![license](https://img.shields.io/badge/license-Apache--2.0-555)](#)
 
 > Stream a pre-quantized NF4 model from disk, materialize one transformer block
 > on the GPU at a time, and train a LoRA adapter on a 6 GB laptop.
@@ -18,13 +18,22 @@ streamft train --model-dir checkpoints/qwen0.5b_nf4 --sft --steps 20 --seq 512
 
 ## Published
 
-- GitHub release: <https://github.com/byjameson/stream-finetune/releases/tag/v1.2.3>
-- streamft PyPI: <https://pypi.org/project/streamft/1.2.3/>
+- GitHub release: <https://github.com/byjameson/stream-finetune/releases/tag/v1.3.0>
+- streamft PyPI: <https://pypi.org/project/streamft/1.3.0/>
 - Trainer guide: <https://github.com/byjameson/stream-finetune/blob/main/GUIDE_6GB_32B.md>
 - Full project map: <https://github.com/byjameson/stream-finetune/blob/main/docs/PROJECT_OVERVIEW.md>
 - 7B end-to-end demo: <https://github.com/byjameson/stream-finetune/blob/main/docs/DEMO_7B.md>
 
 ## Latest release
+
+- **1.3.0** pins a local SFT `--dataset` by SHA-256 in the checkpoint: resuming
+  with a changed JSONL is refused instead of silently continuing on a different
+  row set. Checkpoints written before this release warn once. Hub datasets keep
+  the existing dataset/seq/train_size warnings.
+  Release notes: [`docs/RELEASE_1.3.0.md`](docs/RELEASE_1.3.0.md).
+- PyPI: <https://pypi.org/project/streamft/1.3.0/>
+
+### Previous
 
 - **1.2.3** closes the two CPU on-ramp gaps: `streamft cpu` now skips malformed
   held-out rows instead of aborting, and `--dataset` accepts local `.jsonl`

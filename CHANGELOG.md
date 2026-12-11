@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.3.0 - SFT resume pins local data (2026-12-11)
+
+- `streamft train --sft` checkpoints now record a SHA-256 fingerprint (name,
+  bytes, sha256) of a local `--dataset` JSONL. Resuming with a changed file is
+  refused instead of warning and continuing; a checkpoint written before this
+  change warns once and keeps the old behavior.
+- Hub datasets keep the existing dataset/seq/train_size warnings; they are not
+  hashed remotely.
+- Regression tests: `tests/test_streamft_sft_resume.py`; the SFT
+  resume/drop-reason/1.0.5 group passes **28 tests**.
+
 ## 1.2.3 - CPU on-ramp parity (2026-12-10)
 
 - `streamft cpu` evaluation is now fail-soft: a malformed or unmaskable
