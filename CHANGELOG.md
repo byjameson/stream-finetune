@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.3.1 - SFT pin at run start + merge adapter formats (2026-12-11)
+
+- `streamft train --sft` now computes the local `--dataset` fingerprint once at
+  run start and reuses it for every checkpoint. Replacing the JSONL while a run
+  is in progress can no longer re-pin later checkpoints to rows the model never
+  trained on.
+- A checkpoint pinned to a local file refuses to resume when the current
+  `--dataset` is a Hub name or an unreadable local file, instead of warning and
+  continuing on a different row set.
+- `streamft merge` now uses the shared adapter reader and accepts packed
+  8/4/2-bit `.pt` files from `streamft adapter`, plain `adapter.pt`,
+  `{"lora": ..., "config": ...}` files and save directories. Metadata embedded
+  in a packed adapter wins over the sidecar; missing, empty and non-LoRA
+  adapters exit with a clear error.
+- Checkpoint format is unchanged. Legacy checkpoints without a data fingerprint
+  still warn once and keep the old resume behavior.
+- Release notes: [`docs/RELEASE_1.3.1.md`](docs/RELEASE_1.3.1.md).
+
 ## 1.3.0 - SFT resume pins local data (2026-12-11)
 
 - `streamft train --sft` checkpoints now record a SHA-256 fingerprint (name,
