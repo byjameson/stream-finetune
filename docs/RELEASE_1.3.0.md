@@ -1,8 +1,7 @@
 # streamft 1.3.0 - SFT resume pins local data
 
-Status: **1.3.0 published to PyPI on 2026-12-11.** GitHub release and the
-dev.to write-up are prepared from this branch. The package version, changelog
-and README are updated.
+Status: **1.3.0 published to PyPI and GitHub on 2026-12-11; the dev.to
+write-up is live.** The package version, changelog and README are updated.
 
 ## What changed
 
@@ -43,6 +42,12 @@ training and reports the old/new SHA-256 prefixes.
 - The SFT resume/drop-reason/1.0.5/smoke/version group: **47 passed**.
 - Full streamft suite was not run in the release environment; the targeted
   group covers the changed resume path and the version/README checks.
+
+## Published
+
+- PyPI: <https://pypi.org/project/streamft/1.3.0/>
+- GitHub release: <https://github.com/byjameson/stream-finetune/releases/tag/v1.3.0>
+- dev.to: <https://dev.to/mycute_97b39c4e34027570f9/streamft-130-resuming-an-sft-run-should-not-silently-switch-datasets-3949>
 
 ## Limits
 
