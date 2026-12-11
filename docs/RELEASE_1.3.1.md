@@ -1,8 +1,8 @@
 # streamft 1.3.1 - SFT data pinned at run start + merge reads packed adapters
 
-Status: **not yet published** (prepared 2026-12-11). The package version,
-changelog and README are updated locally; there is no PyPI or GitHub release
-for 1.3.1 yet.
+Status: **published to PyPI and GitHub on 2026-12-11; the dev.to
+write-up will be linked here.** The package version, changelog and README are
+updated.
 
 ## What changed
 
@@ -108,6 +108,11 @@ python -m pytest tests/test_version.py -q
 - The full suite was not run for this patch; the targeted group above covers the
   changed SFT resume and merge paths, and `tests/test_version.py` covers the
   version/README alignment.
+
+## Published
+
+- PyPI: <https://pypi.org/project/streamft/1.3.1/>
+- GitHub release: <https://github.com/byjameson/stream-finetune/releases/tag/v1.3.1>
 
 ## Limits
 
