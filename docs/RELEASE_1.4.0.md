@@ -1,7 +1,7 @@
 # streamft 1.4.0 - CPU checkpoint/resume
 
-Status: **not yet published** (prepared 2026-12-12). The package version,
-changelog and README are updated locally; PyPI and GitHub 1.4.0 are pending.
+Status: **published to PyPI, GitHub and dev.to on 2026-12-12.** The package
+version, changelog, README and release notes are updated.
 
 ## What changed
 
@@ -83,6 +83,6 @@ corrupt checkpoints, and a changed local JSONL.
 
 ## Published
 
-- PyPI: <https://pypi.org/project/streamft/1.4.0/> (after upload)
+- PyPI: <https://pypi.org/project/streamft/1.4.0/>
 - GitHub release: <https://github.com/byjameson/stream-finetune/releases/tag/v1.4.0>
-  (after upload)
+- dev.to: <https://dev.to/mycute_97b39c4e34027570f9/checkpointresume-for-cpu-fine-tuning-55of>

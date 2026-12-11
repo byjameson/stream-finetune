@@ -34,7 +34,7 @@ streamft train --model-dir checkpoints/qwen0.5b_nf4 --sft --steps 20 --seq 512
   included. Checkpoint format is unchanged.
   Release notes: [`docs/RELEASE_1.4.0.md`](docs/RELEASE_1.4.0.md).
 - PyPI: <https://pypi.org/project/streamft/1.4.0/>
-- Write-up: to be added after the 1.4.0 dev.to post.
+- Write-up: <https://dev.to/mycute_97b39c4e34027570f9/checkpointresume-for-cpu-fine-tuning-55of>
 
 ### Previous
 

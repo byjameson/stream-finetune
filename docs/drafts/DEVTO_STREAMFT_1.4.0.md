@@ -45,3 +45,7 @@ The new CPU resume tests cover interval saves, resume to the total target, legac
 This is a correctness and ergonomics release, not a speed or quality claim. CPU training is still for small models and small runs. The pin covers local files, not a remote dataset's contents.
 
 If you run `streamft cpu` on a laptop and have a checkpoint story that still breaks, the issue tracker is the right place: <https://github.com/byjameson/stream-finetune/issues>.
+
+---
+
+Published at <https://dev.to/mycute_97b39c4e34027570f9/checkpointresume-for-cpu-fine-tuning-55of>; PyPI 1.4.0 and GitHub `v1.4.0` are live.
