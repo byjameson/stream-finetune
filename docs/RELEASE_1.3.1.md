@@ -1,8 +1,7 @@
 # streamft 1.3.1 - SFT data pinned at run start + merge reads packed adapters
 
 Status: **published to PyPI and GitHub on 2026-12-11; the dev.to
-write-up will be linked here.** The package version, changelog and README are
-updated.
+write-up is live.** The package version, changelog and README are updated.
 
 ## What changed
 
@@ -113,6 +112,7 @@ python -m pytest tests/test_version.py -q
 
 - PyPI: <https://pypi.org/project/streamft/1.3.1/>
 - GitHub release: <https://github.com/byjameson/stream-finetune/releases/tag/v1.3.1>
+- dev.to: <https://dev.to/mycute_97b39c4e34027570f9/resuming-an-sft-run-should-never-silently-switch-datasets-1bbo>
 
 ## Limits
 

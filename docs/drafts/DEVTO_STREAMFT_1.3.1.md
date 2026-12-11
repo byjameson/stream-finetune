@@ -92,6 +92,6 @@ The SFT resume tests cover the run-start pin, a mid-run file replacement, and th
 
 ## Status
 
-This is a draft for the 1.3.1 patch. The version, changelog, README and release notes are prepared locally, but 1.3.1 has not been published to PyPI or GitHub yet, so there are no release links to include here.
+1.3.1 is published on PyPI and GitHub, and this article is live at <https://dev.to/mycute_97b39c4e34027570f9/resuming-an-sft-run-should-never-silently-switch-datasets-1bbo>.
 
 Streamft is Apache-2.0. It is a trainer, not a model: the dataset and base model you point it at keep their own licences.

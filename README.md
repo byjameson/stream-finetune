@@ -35,6 +35,7 @@ streamft train --model-dir checkpoints/qwen0.5b_nf4 --sft --steps 20 --seq 512
   once and keep the old resume behavior.
   Release notes: [`docs/RELEASE_1.3.1.md`](docs/RELEASE_1.3.1.md).
 - PyPI: <https://pypi.org/project/streamft/1.3.1/>
+- Write-up: <https://dev.to/mycute_97b39c4e34027570f9/resuming-an-sft-run-should-never-silently-switch-datasets-1bbo>
 
 ### Previous
 
