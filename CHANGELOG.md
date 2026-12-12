@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.5.1 - doctor base-model geometry validation (2026-12-12)
+
+- `streamft doctor --checkpoint DIR --model DIR|HF-ID` now validates the
+  adapter against the actual base model: `hidden_size`, `intermediate_size`,
+  `num_hidden_layers`, and the in/out shapes of `q/k/v/o_proj` and
+  `gate/up/down_proj` LoRA A/B pairs. Grouped-query attention is handled with
+  `num_key_value_heads * head_dim` for `k_proj`/`v_proj`.
+- A shape mismatch or an out-of-range layer index is a resume-blocking error;
+  a base directory without `config.json` is reported as an error. HF ids are
+  read through `huggingface_hub`.
+- `streamft.__all__` now exports the public modules, including `doctor`,
+  `merge`, `serve` and `verify`.
+- Tests: `tests/test_streamft_checkpoint_doctor.py` (14 tests); full suite
+  **272 passed** in 12.47s.
+- Release notes: [`docs/RELEASE_1.5.1.md`](docs/RELEASE_1.5.1.md).
+
 ## 1.5.0 - checkpoint doctor / resume preflight (2026-12-12)
 
 - `streamft doctor --checkpoint DIR` audits a checkpoint before a long

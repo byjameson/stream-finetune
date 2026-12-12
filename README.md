@@ -1,6 +1,6 @@
 # streamft - fine-tune models that do not fit in VRAM
 
-[![release](https://img.shields.io/badge/release-1.5.0-2b6f6a)](#) [![tests](https://img.shields.io/badge/tests-268-6b4a8a)](#) [![license](https://img.shields.io/badge/license-Apache--2.0-555)](#)
+[![release](https://img.shields.io/badge/release-1.5.1-2b6f6a)](#) [![tests](https://img.shields.io/badge/tests-272-6b4a8a)](#) [![license](https://img.shields.io/badge/license-Apache--2.0-555)](#)
 
 > Stream a pre-quantized NF4 model from disk, materialize one transformer block
 > on the GPU at a time, and train a LoRA adapter on a 6 GB laptop.
@@ -18,13 +18,24 @@ streamft train --model-dir checkpoints/qwen0.5b_nf4 --sft --steps 20 --seq 512
 
 ## Published
 
-- GitHub release: <https://github.com/byjameson/stream-finetune/releases/tag/v1.5.0>
-- streamft PyPI: <https://pypi.org/project/streamft/1.5.0/>
+- GitHub release: <https://github.com/byjameson/stream-finetune/releases/tag/v1.5.1>
+- streamft PyPI: <https://pypi.org/project/streamft/1.5.1/>
 - Trainer guide: <https://github.com/byjameson/stream-finetune/blob/main/GUIDE_6GB_32B.md>
 - Full project map: <https://github.com/byjameson/stream-finetune/blob/main/docs/PROJECT_OVERVIEW.md>
 - 7B end-to-end demo: <https://github.com/byjameson/stream-finetune/blob/main/docs/DEMO_7B.md>
 
 ## Latest release
+
+- **1.5.1** adds `streamft doctor --checkpoint DIR --model DIR|HF-ID`: the
+  preflight now validates the adapter against the actual base model
+  (`hidden_size`, `intermediate_size`, `num_hidden_layers`, and the in/out
+  shapes of the q/k/v/o and gate/up/down LoRA pairs). A mismatch is a
+  resume-blocking error; checkpoints without `--model` behave as before.
+  Checkpoint format is unchanged.
+  Release notes: [`docs/RELEASE_1.5.1.md`](docs/RELEASE_1.5.1.md).
+- PyPI: <https://pypi.org/project/streamft/1.5.1/>
+
+### Previous
 
 - **1.5.0** adds `streamft doctor --checkpoint DIR`, a CPU-only preflight audit
   for `--resume`: it checks the trainer state, adapter A/B shapes, optimizer

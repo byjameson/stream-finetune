@@ -31,6 +31,7 @@ import hashlib
 import json
 import os
 import random
+import re
 from pathlib import Path
 
 import torch
@@ -305,6 +306,86 @@ def _target_problems(state: dict, targets: str) -> list[str]:
     return []
 
 
+_MODULE_GEOMETRY = ("q_proj", "k_proj", "v_proj", "o_proj",
+                    "gate_proj", "up_proj", "down_proj")
+
+
+def _read_base_config(model) -> dict:
+    path = Path(str(model)).expanduser()
+    local = path / "config.json"
+    if local.is_file():
+        return json.loads(local.read_text(encoding="utf-8"))
+    try:
+        from huggingface_hub import hf_hub_download
+    except ImportError as e:
+        raise ValueError(
+            "huggingface_hub is required to read an HF model id") from e
+    cached = hf_hub_download(str(model), "config.json")
+    return json.loads(Path(cached).read_text(encoding="utf-8"))
+
+
+def _base_geometry_problems(adapter: dict, base: dict) -> list[str]:
+    """Compare LoRA A/B shapes with the base model config."""
+    hidden = (base.get("hidden_size") or base.get("n_embd")
+              or base.get("d_model"))
+    intermediate = base.get("intermediate_size") or base.get("n_inner")
+    layers = base.get("num_hidden_layers") or base.get("n_layer")
+    if hidden is None:
+        return ["base config has no hidden_size/n_embd/d_model"]
+    hidden = int(hidden)
+    heads = base.get("num_attention_heads") or base.get("n_head")
+    kv_heads = base.get("num_key_value_heads") or heads
+    head_dim = base.get("head_dim")
+    if head_dim is None and heads:
+        try:
+            head_dim = hidden // int(heads)
+        except (TypeError, ValueError, ZeroDivisionError):
+            head_dim = None
+    try:
+        q_out = int(heads) * int(head_dim) if heads and head_dim else hidden
+        kv_out = int(kv_heads) * int(head_dim) if kv_heads and head_dim else hidden
+    except (TypeError, ValueError):
+        q_out = kv_out = hidden
+    expected = {
+        "q_proj": (hidden, q_out),
+        "k_proj": (hidden, kv_out),
+        "v_proj": (hidden, kv_out),
+        "o_proj": (q_out, hidden),
+    }
+    if intermediate is not None:
+        intermediate = int(intermediate)
+        expected.update({
+            "gate_proj": (hidden, intermediate),
+            "up_proj": (hidden, intermediate),
+            "down_proj": (intermediate, hidden),
+        })
+    problems: list[str] = []
+    for key, tensor in adapter.items():
+        if not key.endswith(".A") or not isinstance(tensor, torch.Tensor):
+            continue
+        base_key = key[:-2]
+        module = base_key.rsplit(".", 1)[-1]
+        b = adapter.get(base_key + ".B")
+        if not isinstance(b, torch.Tensor):
+            continue
+        if tensor.ndim != 2 or b.ndim != 2:
+            continue
+        in_features = int(tensor.shape[1])
+        out_features = int(b.shape[0])
+        if layers is not None:
+            match = re.search(r"(?:layers|h)\.(\d+)\.", base_key)
+            if match and int(match.group(1)) >= int(layers):
+                problems.append(
+                    f"{base_key}: layer {match.group(1)} is outside "
+                    f"num_hidden_layers {layers}")
+        pair = expected.get(module)
+        if pair is not None and (in_features, out_features) != pair:
+            problems.append(
+                f"{module}: adapter in/out=({in_features},{out_features}) "
+                f"!= base ({pair[0]},{pair[1]})")
+    return problems
+
+
 def _adapter_differences(embedded: dict, disk: dict) -> list[str]:
     """Compare the embedded adapter with a deployment adapter. First difference wins."""
     embedded = {k: v for k, v in embedded.items() if k.endswith((".A", ".B"))}
@@ -327,7 +408,7 @@ def _adapter_differences(embedded: dict, disk: dict) -> list[str]:
 
 
 def inspect_checkpoint(path, *, data_path=None, dataset=None, seq=None,
-                       check_hashes: bool = True) -> dict:
+                       check_hashes: bool = True, base_model=None) -> dict:
     """Audit a save directory without training and return a JSON-friendly report.
 
     `errors` mean `--resume` would refuse or load structurally invalid state.
@@ -350,6 +431,8 @@ def inspect_checkpoint(path, *, data_path=None, dataset=None, seq=None,
         "warm_start": False,
         "adapter_tensors": 0,
         "adapter_rank": None,
+        "base_model": None,
+        "base_geometry": None,
         "config": {},
         "history": {},
         "files": [],
@@ -522,6 +605,29 @@ def inspect_checkpoint(path, *, data_path=None, dataset=None, seq=None,
             if targets:
                 for problem in _target_problems(adapter, str(targets)):
                     add("config.targets", "warn", problem)
+
+        if base_model and adapter:
+            report["base_model"] = str(base_model)
+            try:
+                base_cfg = _read_base_config(base_model)
+            except Exception as e:
+                add("base geometry", "error",
+                    f"could not read base config: {e}")
+            else:
+                report["base_geometry"] = {
+                    "hidden_size": base_cfg.get("hidden_size"),
+                    "intermediate_size": base_cfg.get("intermediate_size"),
+                    "num_hidden_layers": base_cfg.get("num_hidden_layers"),
+                }
+                problems = _base_geometry_problems(adapter, base_cfg)
+                if problems:
+                    add("base geometry", "error",
+                        "; ".join(problems[:3])
+                        + (" ..." if len(problems) > 3 else ""))
+                else:
+                    add("base geometry", "ok",
+                        f"hidden {report['base_geometry']['hidden_size']}, "
+                        f"layers {report['base_geometry']['num_hidden_layers']}")
 
         hist = payload.get("history")
         if isinstance(hist, dict):

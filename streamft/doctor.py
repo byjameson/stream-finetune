@@ -2,6 +2,7 @@
 
     streamft doctor
     streamft doctor --checkpoint checkpoints/run
+    streamft doctor --checkpoint checkpoints/run --model models/base
     streamft doctor --checkpoint checkpoints/lm_run --data data/wt2_train.pt
 
 Without arguments this prints the Python/CUDA/bitsandbytes report. With
@@ -50,6 +51,8 @@ def _environment() -> int:
 
 def _print_report(report: dict) -> None:
     print(f"checkpoint: {report['path']}")
+    if report.get("base_model"):
+        print(f"  base model: {report['base_model']}")
     if report.get("step") is not None:
         print(f"  state: step {report['step']} | mode {report.get('mode') or '?'} | "
               f"format {report.get('format') or '?'}")
@@ -78,6 +81,8 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="streamft doctor")
     ap.add_argument("--checkpoint", metavar="DIR",
                     help="audit a --save directory before --resume")
+    ap.add_argument("--model", metavar="DIR|HF-ID", default=None,
+                    help="base model to validate the adapter geometry against")
     data = ap.add_mutually_exclusive_group()
     data.add_argument("--data", metavar="SHARD",
                       help="LM token shard to compare with the checkpoint fingerprint")
@@ -95,7 +100,8 @@ def main(argv=None) -> int:
 
         report = inspect_checkpoint(
             args.checkpoint, data_path=args.data, dataset=args.dataset,
-            seq=args.seq, check_hashes=not args.no_hash)
+            seq=args.seq, check_hashes=not args.no_hash,
+            base_model=args.model)
         if args.json:
             print(json.dumps(report, indent=2, default=str))
         else:

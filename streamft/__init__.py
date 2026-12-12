@@ -25,17 +25,22 @@ The training tag written to the evidence log stays ``exp54_disk_qlora`` so that 
 and new rows are directly comparable.
 """
 
-__version__ = "1.5.0"
+__version__ = "1.5.1"
 
 __all__ = [
+    "adapter",
     "autotune",
     "checkpoint",
     "cli",
     "data",
     "disk_quant_store",
+    "doctor",
     "lm_resume",
     "lora",
+    "merge",
     "metrics",
+    "serve",
     "stream_quant_lora",
     "stream_train",
+    "verify",
 ]

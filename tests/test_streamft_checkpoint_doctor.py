@@ -280,6 +280,77 @@ def test_inspect_rejects_bad_embedded_config(tmp_path):
     assert any(error.startswith("config:") for error in report["errors"])
 
 
+def _base_config(tmp_path, *, name="base", hidden=8, intermediate=16,
+                 layers=2):
+    base = tmp_path / name
+    base.mkdir()
+    (base / "config.json").write_text(json.dumps({
+        "hidden_size": hidden,
+        "intermediate_size": intermediate,
+        "num_hidden_layers": layers,
+    }), encoding="utf-8")
+    return base
+
+
+def test_base_geometry_matches_the_adapter(tmp_path, capsys):
+    run, _ = _save(tmp_path)
+    base = _base_config(tmp_path)
+    report = inspect_checkpoint(run, base_model=base)
+    assert report["ok"] is True
+    assert report["base_model"] == str(base)
+    assert any(check["name"] == "base geometry"
+               and check["status"] == "ok" for check in report["checks"])
+    assert doctor_main(["--checkpoint", str(run), "--model", str(base)]) == 0
+    out = capsys.readouterr().out
+    assert "base geometry" not in out or "resume-ready" in out
+
+
+def test_base_geometry_rejects_a_shape_mismatch(tmp_path, capsys):
+    run, _ = _save(tmp_path)
+    base = _base_config(tmp_path, name="bad", hidden=12)
+    report = inspect_checkpoint(run, base_model=base)
+    assert report["ok"] is False
+    assert any("q_proj" in error for error in report["errors"])
+    assert doctor_main(
+        ["--checkpoint", str(run), "--model", str(base)]) == 1
+
+
+def test_base_geometry_missing_config_is_an_error(tmp_path):
+    run, _ = _save(tmp_path)
+    empty = tmp_path / "empty_base"
+    empty.mkdir()
+    report = inspect_checkpoint(run, base_model=empty)
+    assert report["ok"] is False
+    assert any("could not read base config" in error
+               for error in report["errors"])
+
+
+def test_base_geometry_handles_grouped_query_attention():
+    from streamft.checkpoint import _base_geometry_problems
+
+    pairs = {
+        "q_proj": (8, 8), "k_proj": (8, 4), "v_proj": (8, 4),
+        "o_proj": (8, 8), "gate_proj": (8, 16), "up_proj": (8, 16),
+        "down_proj": (16, 8),
+    }
+    adapter = {}
+    for module, (src, dst) in pairs.items():
+        base_key = f"model.layers.0.self_attn.{module}"
+        if module in ("gate_proj", "up_proj", "down_proj"):
+            base_key = f"model.layers.0.mlp.{module}"
+        adapter[base_key + ".A"] = torch.zeros(2, src)
+        adapter[base_key + ".B"] = torch.zeros(dst, 2)
+    base = {
+        "hidden_size": 8, "intermediate_size": 16, "num_hidden_layers": 2,
+        "num_attention_heads": 4, "num_key_value_heads": 2, "head_dim": 2,
+    }
+    assert _base_geometry_problems(adapter, base) == []
+
+    wrong = dict(base, num_key_value_heads=4)
+    problems = _base_geometry_problems(adapter, wrong)
+    assert any("k_proj" in problem for problem in problems)
+
+
 def test_doctor_data_flags_require_a_checkpoint(tmp_path):
     with pytest.raises(SystemExit):
         doctor_main(["--data", str(tmp_path / "a.pt")])
