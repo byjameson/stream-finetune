@@ -1,6 +1,6 @@
 # streamft - fine-tune models that do not fit in VRAM
 
-[![release](https://img.shields.io/badge/release-1.4.0-2b6f6a)](#) [![tests](https://img.shields.io/badge/tests-258-6b4a8a)](#) [![license](https://img.shields.io/badge/license-Apache--2.0-555)](#)
+[![release](https://img.shields.io/badge/release-1.5.0-2b6f6a)](#) [![tests](https://img.shields.io/badge/tests-268-6b4a8a)](#) [![license](https://img.shields.io/badge/license-Apache--2.0-555)](#)
 
 > Stream a pre-quantized NF4 model from disk, materialize one transformer block
 > on the GPU at a time, and train a LoRA adapter on a 6 GB laptop.
@@ -18,13 +18,25 @@ streamft train --model-dir checkpoints/qwen0.5b_nf4 --sft --steps 20 --seq 512
 
 ## Published
 
-- GitHub release: <https://github.com/byjameson/stream-finetune/releases/tag/v1.4.0>
-- streamft PyPI: <https://pypi.org/project/streamft/1.4.0/>
+- GitHub release: <https://github.com/byjameson/stream-finetune/releases/tag/v1.5.0>
+- streamft PyPI: <https://pypi.org/project/streamft/1.5.0/>
 - Trainer guide: <https://github.com/byjameson/stream-finetune/blob/main/GUIDE_6GB_32B.md>
 - Full project map: <https://github.com/byjameson/stream-finetune/blob/main/docs/PROJECT_OVERVIEW.md>
 - 7B end-to-end demo: <https://github.com/byjameson/stream-finetune/blob/main/docs/DEMO_7B.md>
 
 ## Latest release
+
+- **1.5.0** adds `streamft doctor --checkpoint DIR`, a CPU-only preflight audit
+  for `--resume`: it checks the trainer state, adapter A/B shapes, optimizer
+  moments, step/history agreement, RNG and sampler RNG, adapter/config
+  consistency, data fingerprints and leftover `.tmp` files before a long run
+  starts. Exit code `1` means resume-blocking; `--json` exposes `resumable` and
+  `warm_start`. Checkpoint format is unchanged.
+  Release notes: [`docs/RELEASE_1.5.0.md`](docs/RELEASE_1.5.0.md).
+- PyPI: <https://pypi.org/project/streamft/1.5.0/>
+- Write-up: pending.
+
+### Previous
 
 - **1.4.0** adds checkpoint/resume to `streamft cpu`: `--save-every N` writes a
   resumable checkpoint (adapter, optimizer, RNG, step and loss history) and
@@ -35,8 +47,6 @@ streamft train --model-dir checkpoints/qwen0.5b_nf4 --sft --steps 20 --seq 512
   Release notes: [`docs/RELEASE_1.4.0.md`](docs/RELEASE_1.4.0.md).
 - PyPI: <https://pypi.org/project/streamft/1.4.0/>
 - Write-up: <https://dev.to/mycute_97b39c4e34027570f9/checkpointresume-for-cpu-fine-tuning-55of>
-
-### Previous
 
 - **1.3.1** pins the SFT dataset fingerprint once at run start, so later
   checkpoint saves cannot re-pin rows the model never trained on. A checkpoint

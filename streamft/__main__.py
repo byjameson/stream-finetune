@@ -13,7 +13,7 @@
   streamft verify-server  HTTP /verify endpoint for a fingerprint
   streamft serve    host a merged model on the LAN (chat page + /v1/chat/completions)
   streamft spiking  train, inspect, generate from, or serve a small spiking LM
-  streamft doctor   environment report (torch, CUDA, bitsandbytes, VRAM)
+  streamft doctor   environment report; --checkpoint DIR audits a save for resume
 """
 from __future__ import annotations
 
@@ -49,6 +49,8 @@ USAGE = """streamft - fine-tune models that do not fit
   streamft spiking eval --model checkpoints/spiking_4m --data data/ts_valid.pt
   streamft spiking serve --model checkpoints/spiking_4m --port 8011
   streamft doctor
+  streamft doctor --checkpoint checkpoints/run
+  streamft doctor --checkpoint checkpoints/lm_run --data data/wt2_train.pt
 
 Docs: https://github.com/byjameson/stream-finetune
 """

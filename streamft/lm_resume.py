@@ -13,20 +13,10 @@ Files are the same three used by the SFT path (`trainer_state.pt`,
 """
 from __future__ import annotations
 
-import hashlib
 import time
 from pathlib import Path
 
-from .checkpoint import save_checkpoint
-
-
-def file_sha256(path, chunk_size: int = 1 << 20) -> str:
-    """SHA-256 of a shard file, streamed so multi-GB shards do not need RAM."""
-    digest = hashlib.sha256()
-    with open(path, "rb") as f:
-        for chunk in iter(lambda: f.read(chunk_size), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
+from .checkpoint import file_sha256, save_checkpoint
 
 
 def shard_fingerprint(path) -> dict:

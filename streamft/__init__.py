@@ -11,6 +11,7 @@ Modules:
 
   cli                command line entry point (``python -m streamft.cli --help``)
   checkpoint         resumable training state (adapter + optimizer + step, atomic)
+                     plus `inspect_checkpoint` for a resume-readiness audit
   lm_resume          LM-shard shard fingerprint, sampler RNG and checkpoint loop
   disk_quant_store   mmap'd NF4 checkpoint, block loader, layer cache
   stream_quant_lora  streaming trainer (base frozen, LoRA trainable)
@@ -24,7 +25,7 @@ The training tag written to the evidence log stays ``exp54_disk_qlora`` so that 
 and new rows are directly comparable.
 """
 
-__version__ = "1.4.0"
+__version__ = "1.5.0"
 
 __all__ = [
     "autotune",

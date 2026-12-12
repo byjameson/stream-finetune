@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.5.0 - checkpoint doctor / resume preflight (2026-12-12)
+
+- `streamft doctor --checkpoint DIR` audits a checkpoint before a long
+  `--resume`: trainer-state readability, embedded adapter A/B shapes, step and
+  loss/time history agreement, optimizer moments, RNG and LM sampler RNG,
+  `adapter.pt` consistency, `adapter_config.json` step/rank/alpha/targets,
+  data fingerprints for `--data`/`--dataset`, and leftover `.tmp` files.
+- Exit code is `0` for healthy/warning-only checkpoints and `1` for a
+  resume-blocking error. `--json` reports `ok`, `resumable`, `warm_start`,
+  `errors`, `warnings`, `files` and `checks`.
+- The checkpoint format is unchanged; `merge`, `serve` and `adapter` remain
+  compatible. `doctor` without `--checkpoint` keeps the environment report.
+- Tests: new `tests/test_streamft_checkpoint_doctor.py` (10 tests); full suite
+  **268 passed** in 17.74s.
+- Release notes: [`docs/RELEASE_1.5.0.md`](docs/RELEASE_1.5.0.md).
+
 ## 1.4.0 - CPU checkpoint/resume (2026-12-12)
 
 - `streamft cpu` now supports `--save-every N` and `--resume DIR`. The full
