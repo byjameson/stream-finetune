@@ -34,7 +34,7 @@ streamft train --model-dir checkpoints/qwen0.5b_nf4 --sft --steps 20 --seq 512
   `warm_start`. Checkpoint format is unchanged.
   Release notes: [`docs/RELEASE_1.5.0.md`](docs/RELEASE_1.5.0.md).
 - PyPI: <https://pypi.org/project/streamft/1.5.0/>
-- Write-up: pending.
+- Write-up: <https://dev.to/mycute_97b39c4e34027570f9/streamft-150-check-a-checkpoint-before-your-resume-run-starts-1iab>
 
 ### Previous
 
