@@ -34,6 +34,7 @@ streamft train --model-dir checkpoints/qwen0.5b_nf4 --sft --steps 20 --seq 512
   Checkpoint format is unchanged.
   Release notes: [`docs/RELEASE_1.5.1.md`](docs/RELEASE_1.5.1.md).
 - PyPI: <https://pypi.org/project/streamft/1.5.1/>
+- Write-up: <https://dev.to/mycute_97b39c4e34027570f9/streamft-151-check-a-lora-adapter-against-its-base-model-before-you-resume-db0>
 
 ### Previous
 

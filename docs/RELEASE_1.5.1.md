@@ -55,4 +55,5 @@ The checkpoint format is unchanged. `--model` is additive. `merge`, `serve`,
 
 - GitHub: <https://github.com/byjameson/stream-finetune>
 - PyPI: <https://pypi.org/project/streamft/1.5.1/>
+- Write-up: <https://dev.to/mycute_97b39c4e34027570f9/streamft-151-check-a-lora-adapter-against-its-base-model-before-you-resume-db0>
 - Previous release: <https://github.com/byjameson/stream-finetune/releases/tag/v1.5.0>
