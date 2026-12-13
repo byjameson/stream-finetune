@@ -13,6 +13,7 @@
   with LoRA gradients, host RSS 2.2 GB. Before the fix the same runs exited
   `-1073741819` at ~24/48 blocks.
 - Tests: new `tests/test_streamft_close_shards.py`; full suite **276 passed**.
+- Write-up: <https://dev.to/mycute_97b39c4e34027570f9/streamft-153-why-14b-training-died-at-layer-31-and-the-mmap-fix-that-made-it-run-1kk7>
 - Release notes: [`docs/RELEASE_1.5.3.md`](docs/RELEASE_1.5.3.md).
 
 ## 1.5.2 - 7B streaming profile + double-buffered prefetch (2026-12-13)

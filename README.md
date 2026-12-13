@@ -35,7 +35,7 @@ streamft train --model-dir checkpoints/qwen0.5b_nf4 --sft --steps 20 --seq 512
   Release notes: [`docs/RELEASE_1.5.3.md`](docs/RELEASE_1.5.3.md).
 - PyPI: <https://pypi.org/project/streamft/1.5.3/>
 - Profile: [`docs/STREAMFT_14B_PROFILE.md`](docs/STREAMFT_14B_PROFILE.md)
-- Write-up: pending
+- Write-up: <https://dev.to/mycute_97b39c4e34027570f9/streamft-153-why-14b-training-died-at-layer-31-and-the-mmap-fix-that-made-it-run-1kk7>
 
 ### Previous
 

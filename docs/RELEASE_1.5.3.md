@@ -65,4 +65,5 @@ streamft train --model-dir checkpoints/qwen14b_nf4 --sft --steps 1000 \
 
 - PyPI: <https://pypi.org/project/streamft/1.5.3/>
 - GitHub: <https://github.com/byjameson/stream-finetune/releases/tag/v1.5.3>
+- Write-up: <https://dev.to/mycute_97b39c4e34027570f9/streamft-153-why-14b-training-died-at-layer-31-and-the-mmap-fix-that-made-it-run-1kk7>
 - 14B profile: <https://github.com/byjameson/stream-finetune/blob/main/docs/STREAMFT_14B_PROFILE.md>
