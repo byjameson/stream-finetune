@@ -362,6 +362,12 @@ class LayerCache:
         # blocks stay resident until the LRU evicts them
         return
 
+    def prefetch(self, layer, i: int) -> None:
+        """Load block i ahead of time; requires capacity >= 2."""
+        if self.capacity < 2:
+            return
+        self.stage(layer, i)
+
     def set_capacity(self, capacity: int) -> None:
         """Change the window at runtime (used by the measured autotuner)."""
         self.capacity = max(1, int(capacity))

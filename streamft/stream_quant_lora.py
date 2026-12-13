@@ -14,6 +14,7 @@ bitsandbytes 4-bit base instead of the minimal local LoRA on a bf16 base.
 """
 from __future__ import annotations
 
+import concurrent.futures
 import time
 
 import torch
@@ -85,11 +86,16 @@ class StreamingQuantLoRATrainer:
                  lr: float = 1e-4, betas=(0.9, 0.999), eps: float = 1e-8,
                  weight_decay: float = 0.0, clip: float = 0.0,
                  verbose: bool = False, stage=None, release=None,
-                 cache_device: str = "gpu"):
+                 cache_device: str = "gpu", prefetch=None):
         self.device = device
         self.loss_chunk = loss_chunk
         self.clip = clip
         self.verbose = verbose
+        self.prefetch = prefetch
+        self._prefetch_stream = (torch.cuda.Stream()
+                                 if prefetch is not None else None)
+        self._prefetch_pool = (concurrent.futures.ThreadPoolExecutor(
+            max_workers=1) if prefetch is not None else None)
         # Where the per-layer input activations for the recompute-backward live.
         # "cpu" offloads them (frees VRAM, costs a PCIe round-trip per layer), which
         # is what makes >1k contexts fit on a 6 GB card.
@@ -131,6 +137,24 @@ class StreamingQuantLoRATrainer:
         # a silently skipped block would never appear here)
         self.grad_layers = set()
 
+    # ---------------------------------------------------------------- prefetch
+    def _start_prefetch(self, index: int):
+        if self.prefetch is None or index < 0 or index >= len(self.layers):
+            return None
+        layer = self.layers[index]
+
+        def task():
+            with torch.cuda.stream(self._prefetch_stream):
+                self.prefetch(layer, index)
+                self._prefetch_stream.synchronize()
+
+        return self._prefetch_pool.submit(task)
+
+    @staticmethod
+    def _wait_prefetch(future) -> None:
+        if future is not None:
+            future.result()
+
     # ------------------------------------------------------------------ forward
     @torch.no_grad()
     def _forward_cached(self, ids):
@@ -144,8 +168,11 @@ class StreamingQuantLoRATrainer:
         pos_ids = torch.arange(ids.shape[1], device=dev).unsqueeze(0)
         pos = self.rotary(h, pos_ids)
         cache = []
+        future = None
         for i, layer in enumerate(self.layers):
+            self._wait_prefetch(future)
             self.stage(layer, i)
+            future = self._start_prefetch(i + 1)
             # CPU offload must be synchronous: a non-blocking copy leaves the GPU
             # source alive until the copy drains, and with 64 layers queued that
             # keeps ~the whole cache resident (measured: 6.6 GB at seq 2048).
@@ -156,14 +183,18 @@ class StreamingQuantLoRATrainer:
             if self.verbose and (i + 1) % 8 == 0:
                 print(f"    [fwd] {i + 1}/{len(self.layers)} blocks "
                       f"reserved={torch.cuda.memory_reserved()/1e9:.2f}GB", flush=True)
+        self._wait_prefetch(future)
         return h, cache, pos
 
     # ----------------------------------------------------------------- backward
     def _backward_blocks(self, cache, pos, grad):
         dev = self.device
+        future = None
         for i in range(len(self.layers) - 1, -1, -1):
+            self._wait_prefetch(future)
             layer = self.layers[i]
             self.stage(layer, i)
+            future = self._start_prefetch(i - 1)
             h_in = cache[i]
             if h_in.device != torch.device(dev):
                 h_in = h_in.to(dev)
@@ -183,6 +214,7 @@ class StreamingQuantLoRATrainer:
             if self.verbose and (len(self.layers) - i) % 8 == 0:
                 print(f"    [bwd] {len(self.layers) - i}/{len(self.layers)} blocks "
                       f"reserved={torch.cuda.memory_reserved()/1e9:.2f}GB", flush=True)
+        self._wait_prefetch(future)
 
     # --------------------------------------------------------------------- step
     def backward(self, xs, ys, ignore_index=None):
@@ -226,3 +258,9 @@ class StreamingQuantLoRATrainer:
             p.grad = None
         torch.cuda.synchronize()
         return loss, time.time() - t0, peak
+
+    def close(self) -> None:
+        """Stop the prefetch worker (if any)."""
+        if self._prefetch_pool is not None:
+            self._prefetch_pool.shutdown(wait=True)
+            self._prefetch_pool = None

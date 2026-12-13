@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.5.2 - 7B streaming profile + double-buffered prefetch (2026-12-13)
+
+- `streamft train --prefetch` double-buffers the next decoder block: a worker
+  thread loads block N+1 from the mmap/NF4 store on a dedicated CUDA stream
+  while block N computes. The block window is raised to 2 while prefetch is
+  enabled. Measured on Qwen2.5-7B NF4, seq 64, RTX 3050 6 GB: **2.787 s ->
+  2.242 s** median (1.17x), peak 1.636 -> 1.992 GB, identical losses/adapter
+  hash at `--seed 123`.
+- `--seed` added for reproducible LoRA initialization and before/after runs.
+- New `docs/STREAMFT_7B_PROFILE.md`: 7B 1-block, 2-block, prefetch and adaptive
+  cache measurements. Adaptive cache reaches **1.04-1.13 s/step** in steady
+  state (2.3-2.5x) at 4.849 GB peak; the 14B attempt is not a valid benchmark
+  on this host and is not quoted.
+- Tests: new `tests/test_streamft_prefetch.py`; full suite **274 passed**.
+- Release notes: [`docs/RELEASE_1.5.2.md`](docs/RELEASE_1.5.2.md).
+
 ## 1.5.1 - doctor base-model geometry validation (2026-12-12)
 
 - `streamft doctor --checkpoint DIR --model DIR|HF-ID` now validates the

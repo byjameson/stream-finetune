@@ -334,6 +334,8 @@ def main() -> int:
     ap.add_argument("--seq", type=int, default=128)
     ap.add_argument("--chunk", type=int, default=64)
     ap.add_argument("--lr", type=float, default=1e-4)
+    ap.add_argument("--seed", type=int, default=None,
+                    help="optional torch seed for reproducible LoRA init/order")
     ap.add_argument("--lora_r", type=int, default=8)
     ap.add_argument("--lora_alpha", type=int, default=16)
     ap.add_argument("--targets", choices=["attn", "all"], default="attn")
@@ -363,6 +365,10 @@ def main() -> int:
                     help="where the per-layer inputs for the recompute-backward live; "
                          "'cpu' frees VRAM at a PCIe round-trip per layer and is what "
                          "lets context beyond ~1k fit on a 6 GB card")
+    ap.add_argument("--prefetch", action="store_true",
+                    help="double-buffer the next block: load it on a worker "
+                         "thread/stream while the current block computes; needs "
+                         "at least two resident block slots")
     ap.add_argument("--sft", action="store_true",
                     help="train on instruction data (Dolly-15k) with prompt masking")
     ap.add_argument("--dataset", default="databricks/databricks-dolly-15k")
@@ -380,6 +386,8 @@ def main() -> int:
     ap.add_argument("--tag", default="disk_qlora")
     ap.add_argument("--verbose", action="store_true")
     args = ap.parse_args()
+    if args.seed is not None:
+        torch.manual_seed(args.seed)
     if args.eval_seq <= 0:
         args.eval_seq = args.seq
     if args.save_every < 0:
@@ -514,6 +522,10 @@ def main() -> int:
           f"rss={host_rss_gb()}GB", flush=True)
 
     layers = list(base.model.layers)
+    if args.prefetch and start_blocks < 2:
+        start_blocks = 2
+        print("[prefetch] double-buffering needs 2 block slots; using 2",
+              flush=True)
     cache = LayerCache(store, layers, device="cuda", capacity=start_blocks)
 
     # --- measured autotune -------------------------------------------------
@@ -581,6 +593,7 @@ def main() -> int:
         model, device="cuda", loss_chunk=args.chunk, lr=args.lr, clip=1.0,
         verbose=args.verbose, stage=stage, release=release,
         cache_device=args.activation_cache,
+        prefetch=cache.prefetch if args.prefetch else None,
     )
     if resume_payload is not None:
         from streamft.checkpoint import load_optimizer, restore_rng
