@@ -369,6 +369,11 @@ def main() -> int:
                     help="double-buffer the next block: load it on a worker "
                          "thread/stream while the current block computes; needs "
                          "at least two resident block slots")
+    ap.add_argument("--close-shards", action="store_true",
+                    help="close mmap shard handles after each block so Windows "
+                         "can release the page cache (needed when the 4-bit "
+                         "weights exceed available host RAM); incompatible with "
+                         "--prefetch")
     ap.add_argument("--sft", action="store_true",
                     help="train on instruction data (Dolly-15k) with prompt masking")
     ap.add_argument("--dataset", default="databricks/databricks-dolly-15k")
@@ -497,6 +502,24 @@ def main() -> int:
             raise SystemExit(f"[resume] {e}")
         print(f"[resume] adapter loaded (r={r} alpha={a} mlp={m})", flush=True)
     store = DiskQuantStore(model_dir, device="cuda")
+    close_shards = bool(args.close_shards)
+    if not close_shards:
+        try:
+            import psutil
+            available = psutil.virtual_memory().available
+            if store.total_size and store.total_size > 0.9 * available:
+                close_shards = True
+                print(f"[shards] weights {store.total_size/1e9:.1f}GB vs "
+                      f"available {available/1e9:.1f}GB: closing mmap handles "
+                      f"after each block", flush=True)
+        except Exception:
+            pass
+    elif store.total_size:
+        print(f"[shards] closing mmap handles after each block "
+              f"(weights {store.total_size/1e9:.1f}GB)", flush=True)
+    if close_shards and args.prefetch:
+        raise SystemExit("--prefetch cannot be combined with shard closing; "
+                         "drop one of them")
 
     # Plan before anything is materialized: torch.cuda.mem_get_info() then sees
     # the real free VRAM (the LM head is loaded *after* this, and plan_for
@@ -585,6 +608,8 @@ def main() -> int:
 
     def release(layer, i):
         cache.release(layer, i)
+        if close_shards:
+            store.close_handles()
 
     print(f"[cache] keeping up to {cache.capacity} block(s) resident on the GPU",
           flush=True)

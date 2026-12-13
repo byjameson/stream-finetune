@@ -1,6 +1,6 @@
 # streamft - fine-tune models that do not fit in VRAM
 
-[![release](https://img.shields.io/badge/release-1.5.2-2b6f6a)](#) [![tests](https://img.shields.io/badge/tests-274-6b4a8a)](#) [![license](https://img.shields.io/badge/license-Apache--2.0-555)](#)
+[![release](https://img.shields.io/badge/release-1.5.3-2b6f6a)](#) [![tests](https://img.shields.io/badge/tests-276-6b4a8a)](#) [![license](https://img.shields.io/badge/license-Apache--2.0-555)](#)
 
 > Stream a pre-quantized NF4 model from disk, materialize one transformer block
 > on the GPU at a time, and train a LoRA adapter on a 6 GB laptop.
@@ -18,13 +18,26 @@ streamft train --model-dir checkpoints/qwen0.5b_nf4 --sft --steps 20 --seq 512
 
 ## Published
 
-- GitHub release: <https://github.com/byjameson/stream-finetune/releases/tag/v1.5.2>
-- streamft PyPI: <https://pypi.org/project/streamft/1.5.2/>
+- GitHub release: <https://github.com/byjameson/stream-finetune/releases/tag/v1.5.3>
+- streamft PyPI: <https://pypi.org/project/streamft/1.5.3/>
 - Trainer guide: <https://github.com/byjameson/stream-finetune/blob/main/GUIDE_6GB_32B.md>
 - Full project map: <https://github.com/byjameson/stream-finetune/blob/main/docs/PROJECT_OVERVIEW.md>
 - 7B end-to-end demo: <https://github.com/byjameson/stream-finetune/blob/main/docs/DEMO_7B.md>
 
 ## Latest release
+
+- **1.5.3** fixes the 14B streaming crash: mmap shard handles are closed after
+  each block (`--close-shards`, auto when the checkpoint exceeds 90% of
+  available host RAM), so Windows can release the page cache. Valid 14B run:
+  Qwen2.5-14B NF4, seq 32, fp16, RTX 3050 6 GB / 31.7 GB host:
+  **11.643 s/step** median, **2.458 GB** peak VRAM, **48/48** layers with LoRA
+  gradients. Before the fix the same runs exited `-1073741819` at ~24/48.
+  Release notes: [`docs/RELEASE_1.5.3.md`](docs/RELEASE_1.5.3.md).
+- PyPI: <https://pypi.org/project/streamft/1.5.3/>
+- Profile: [`docs/STREAMFT_14B_PROFILE.md`](docs/STREAMFT_14B_PROFILE.md)
+- Write-up: pending
+
+### Previous
 
 - **1.5.2** adds `streamft train --prefetch`: a worker thread loads the next
   decoder block on a dedicated CUDA stream while the current block computes

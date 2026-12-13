@@ -47,6 +47,8 @@ class DiskQuantStore:
         if idx_path.exists():
             index = json.loads(idx_path.read_text())
             self.weight_map: dict[str, str] = dict(index["weight_map"])
+            self.total_size = int(
+                (index.get("metadata") or {}).get("total_size", 0))
         else:
             # Single-file checkpoint (what `save_pretrained` writes for models whose
             # quantized weights fit in one shard, e.g. 0.5B/1.5B NF4). The index is
@@ -61,6 +63,7 @@ class DiskQuantStore:
 
             with safe_open(str(files[0]), framework="pt", device="cpu") as f:
                 self.weight_map = {k: files[0].name for k in f.keys()}
+            self.total_size = files[0].stat().st_size
         self.device = device
         self._handles: dict[str, object] = {}
 
@@ -79,6 +82,20 @@ class DiskQuantStore:
     def get(self, key: str) -> torch.Tensor:
         """Zero-copy CPU view backed by the memory-mapped shard."""
         return self._handle(self.weight_map[key]).get_tensor(key)
+
+    def close_handles(self) -> None:
+        """Drop mmap handles so Windows can release the shard page cache.
+
+        Call this only after the tensors read from those shards have been copied
+        to the GPU (or dropped); a live mmap view would become invalid.
+        """
+        handles = list(self._handles.values())
+        self._handles.clear()
+        for handle in handles:
+            try:
+                handle.__exit__(None, None, None)
+            except Exception:
+                pass
 
 
 def build_skeleton(model_dir, lora_r: int = 8, lora_alpha: int = 16,

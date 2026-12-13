@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.5.3 - 14B shard-handle fix and valid 14B profile (2026-12-13)
+
+- `DiskQuantStore.close_handles()` drops mmap shard handles after a block is
+  copied to the GPU. On Windows the mmap page cache was retained (host RSS grew
+  ~0.14 GB/layer), so 14B NF4 crashed at ~24/48 blocks despite <2 GB VRAM.
+- `streamft train --close-shards` enables it after every block; the CLI also
+  auto-enables it when the checkpoint is larger than 90% of available host RAM.
+  `--prefetch` and shard closing are mutually exclusive.
+- Valid 14B run: Qwen2.5-14B NF4, seq 32, fp16, RTX 3050 6 GB / 31.7 GB host:
+  **11.643 s/step** median (5 steps), **2.458 GB** peak VRAM, **48/48** layers
+  with LoRA gradients, host RSS 2.2 GB. Before the fix the same runs exited
+  `-1073741819` at ~24/48 blocks.
+- Tests: new `tests/test_streamft_close_shards.py`; full suite **276 passed**.
+- Release notes: [`docs/RELEASE_1.5.3.md`](docs/RELEASE_1.5.3.md).
+
 ## 1.5.2 - 7B streaming profile + double-buffered prefetch (2026-12-13)
 
 - `streamft train --prefetch` double-buffers the next decoder block: a worker
