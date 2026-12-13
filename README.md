@@ -36,7 +36,7 @@ streamft train --model-dir checkpoints/qwen0.5b_nf4 --sft --steps 20 --seq 512
   Release notes: [`docs/RELEASE_1.5.2.md`](docs/RELEASE_1.5.2.md).
 - PyPI: <https://pypi.org/project/streamft/1.5.2/>
 - Profile: [`docs/STREAMFT_7B_PROFILE.md`](docs/STREAMFT_7B_PROFILE.md)
-- Write-up: pending
+- Write-up: <https://dev.to/mycute_97b39c4e34027570f9/streamft-152-double-buffered-prefetch-and-a-real-7b-streaming-profile-50nn>
 
 ### Previous
 

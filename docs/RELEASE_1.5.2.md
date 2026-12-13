@@ -64,3 +64,4 @@ resident block).
 
 - PyPI: <https://pypi.org/project/streamft/1.5.2/>
 - GitHub: <https://github.com/byjameson/stream-finetune/releases/tag/v1.5.2>
+- Write-up: <https://dev.to/mycute_97b39c4e34027570f9/streamft-152-double-buffered-prefetch-and-a-real-7b-streaming-profile-50nn>

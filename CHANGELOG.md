@@ -14,6 +14,7 @@
   state (2.3-2.5x) at 4.849 GB peak; the 14B attempt is not a valid benchmark
   on this host and is not quoted.
 - Tests: new `tests/test_streamft_prefetch.py`; full suite **274 passed**.
+- Write-up: <https://dev.to/mycute_97b39c4e34027570f9/streamft-152-double-buffered-prefetch-and-a-real-7b-streaming-profile-50nn>
 - Release notes: [`docs/RELEASE_1.5.2.md`](docs/RELEASE_1.5.2.md).
 
 ## 1.5.1 - doctor base-model geometry validation (2026-12-12)
