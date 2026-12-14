@@ -33,6 +33,7 @@ streamft train --model-dir checkpoints/qwen0.5b_nf4 --sft --steps 20 --seq 512
   Release notes: [`docs/RELEASE_1.5.5.md`](docs/RELEASE_1.5.5.md).
 - PyPI: <https://pypi.org/project/streamft/1.5.5/>
 - Tests: **280** passing.
+- Write-up: <https://dev.to/mycute_97b39c4e34027570f9/streamft-155-fixing-a-silent-lora-rank-bug-in-the-checkpoint-doctor-4k7f>
 
 ### Previous
 

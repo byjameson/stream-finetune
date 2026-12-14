@@ -41,3 +41,4 @@ pip install -U streamft==1.5.5
 |---|---|
 | PyPI | https://pypi.org/project/streamft/1.5.5/ |
 | GitHub | https://github.com/byjameson/stream-finetune/releases/tag/v1.5.5 |
+| dev.to | https://dev.to/mycute_97b39c4e34027570f9/streamft-155-fixing-a-silent-lora-rank-bug-in-the-checkpoint-doctor-4k7f |

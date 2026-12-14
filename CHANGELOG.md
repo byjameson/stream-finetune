@@ -11,6 +11,7 @@
 - Regression test:
   `test_inspect_reads_rank_from_a_tensor_even_when_b_comes_first`.
 - Focused doctor tests: **15 passed**.
+- Write-up: <https://dev.to/mycute_97b39c4e34027570f9/streamft-155-fixing-a-silent-lora-rank-bug-in-the-checkpoint-doctor-4k7f>
 
 ## 1.5.4 - machine-readable doctor environment report (2026-12-14)
 
