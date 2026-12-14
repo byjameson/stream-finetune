@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.5.4 - machine-readable doctor environment report (2026-12-14)
+
+- `streamft doctor --json` now emits the environment report as JSON when no
+  checkpoint is given: `streamft`, `python`, `platform`, `packages`, `cuda`,
+  `tips`. The text report is unchanged; checkpoint JSON is unchanged.
+- `cuda.gpu` includes name, total/free GB, capability and SDPA; a failed torch
+  probe is recorded as `cuda.error` instead of raising.
+- New `tests/test_streamft_doctor_json.py`; full suite **279 passed**.
+- Release notes: [`docs/RELEASE_1.5.4.md`](docs/RELEASE_1.5.4.md).
+
 ## 1.5.3 - 14B shard-handle fix and valid 14B profile (2026-12-13)
 
 - `DiskQuantStore.close_handles()` drops mmap shard handles after a block is

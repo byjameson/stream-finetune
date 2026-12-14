@@ -20,32 +20,66 @@ import platform
 import sys
 
 
-def _environment() -> int:
+def _environment_report() -> dict:
+    """Return the environment report as a JSON-serializable dict."""
     from . import __version__
 
-    print(f"streamft {__version__} | python {sys.version.split()[0]} | "
-          f"{platform.platform()}")
+    report = {
+        "streamft": __version__,
+        "python": sys.version.split()[0],
+        "platform": platform.platform(),
+        "packages": {},
+        "cuda": {"available": False, "version": None, "gpu": None},
+        "tips": [
+            "streamft fit --model <dir|hf-id> --gpu <GB> --seq <tokens>",
+            "streamft doctor --checkpoint <save-dir>",
+        ],
+    }
     for pkg in ("torch", "transformers", "bitsandbytes", "safetensors",
                 "datasets", "peft"):
         try:
-            m = importlib.import_module(pkg)
-            print(f"  {pkg:14s} {getattr(m, '__version__', '?')}")
+            module = importlib.import_module(pkg)
+            report["packages"][pkg] = getattr(module, "__version__", "?")
         except Exception:
-            print(f"  {pkg:14s} MISSING")
+            report["packages"][pkg] = None
     try:
         import torch
 
-        print("cuda:", torch.cuda.is_available(), "|", torch.version.cuda)
+        report["cuda"]["available"] = bool(torch.cuda.is_available())
+        report["cuda"]["version"] = torch.version.cuda
         if torch.cuda.is_available():
-            p = torch.cuda.get_device_properties(0)
+            props = torch.cuda.get_device_properties(0)
             free, total = torch.cuda.mem_get_info(0)
-            print(f"gpu: {p.name} | {total/1e9:.1f} GB total, {free/1e9:.1f} GB free")
-            print(f"capability: {torch.cuda.get_device_capability(0)} | "
-                  f"sdpa: {hasattr(torch.nn.functional, 'scaled_dot_product_attention')}")
-    except Exception as e:
-        print("torch check failed:", e)
-    print("\ntip: streamft fit --model <dir|hf-id> --gpu <GB> --seq <tokens>")
-    print("     streamft doctor --checkpoint <save-dir>   # is this resume-ready?")
+            report["cuda"]["gpu"] = {
+                "name": props.name,
+                "total_gb": round(total / 1e9, 2),
+                "free_gb": round(free / 1e9, 2),
+                "capability": list(torch.cuda.get_device_capability(0)),
+                "sdpa": hasattr(torch.nn.functional,
+                                "scaled_dot_product_attention"),
+            }
+    except Exception as exc:  # noqa: BLE001 - report the failure, do not raise
+        report["cuda"]["error"] = f"{type(exc).__name__}: {exc}"
+    return report
+
+
+def _environment() -> int:
+    report = _environment_report()
+    print(f"streamft {report['streamft']} | python {report['python']} | "
+          f"{report['platform']}")
+    for pkg, version in report["packages"].items():
+        print(f"  {pkg:14s} {version if version else 'MISSING'}")
+    cuda = report["cuda"]
+    print("cuda:", cuda.get("available"), "|", cuda.get("version"))
+    gpu = cuda.get("gpu")
+    if gpu:
+        print(f"gpu: {gpu['name']} | {gpu['total_gb']:.1f} GB total, "
+              f"{gpu['free_gb']:.1f} GB free")
+        print(f"capability: {tuple(gpu['capability'])} | sdpa: {gpu['sdpa']}")
+    if cuda.get("error"):
+        print("torch check failed:", cuda["error"])
+    print("\ntip: " + report["tips"][0])
+    print("     " + report["tips"][1] + "   # is this resume-ready?")
     return 0
 
 
@@ -110,6 +144,9 @@ def main(argv=None) -> int:
 
     if args.data or args.dataset or args.seq is not None:
         ap.error("--data/--dataset/--seq require --checkpoint DIR")
+    if args.json:
+        print(json.dumps(_environment_report(), indent=2, default=str))
+        return 0
     return _environment()
 
 
