@@ -8,7 +8,7 @@ import pytest
 import torch
 from torch import nn
 
-from streamft.checkpoint import inspect_checkpoint, save_checkpoint
+from streamft.checkpoint import FORMAT, inspect_checkpoint, save_checkpoint
 from streamft.doctor import main as doctor_main
 from streamft.lora import apply_lora, lora_state_dict
 
@@ -263,6 +263,33 @@ def test_inspect_rejects_broken_embedded_adapter(tmp_path):
     assert report["ok"] is False and report["resumable"] is False
     assert any("does not match A rank" in error for error in report["errors"])
     assert doctor_main(["--checkpoint", str(run)]) == 1
+
+
+def test_inspect_reads_rank_from_a_tensor_even_when_b_comes_first(tmp_path):
+    """Dict insertion order must not matter: only .A carries the LoRA rank."""
+    adapter = {
+        "self_attn.q_proj.B": torch.zeros(8, 2),
+        "self_attn.q_proj.A": torch.zeros(2, 8),
+    }
+    assert list(adapter) == ["self_attn.q_proj.B", "self_attn.q_proj.A"]
+    run = tmp_path / "b_first"
+    run.mkdir()
+    torch.save({
+        "format": FORMAT,
+        "step": 1,
+        "adapter": adapter,
+        "config": {"r": 2, "alpha": 4, "targets": "attn"},
+        "history": {"losses": [1.0], "times": [0.1], "peaks": [0.2]},
+        "optimizer": {"state": {}, "param_groups": []},
+        "rng": {"torch": torch.get_rng_state()},
+    }, run / "trainer_state.pt")
+
+    report = inspect_checkpoint(run, check_hashes=False)
+    assert report["adapter_rank"] == 2
+    assert report["ok"] is True and report["resumable"] is True
+    assert not any("config.r" in warning for warning in report["warnings"])
+    assert any(check["name"] == "adapter" and check["status"] == "ok"
+               and "rank 2" in check["detail"] for check in report["checks"])
 
 
 def test_inspect_rejects_bad_embedded_config(tmp_path):

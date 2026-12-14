@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.5.5 - doctor reads the LoRA rank from `.A` (2026-12-14)
+
+- `streamft doctor --checkpoint` read the embedded adapter rank from the first
+  `.A`/`.B` tensor in dict insertion order. When a checkpoint's adapter was
+  saved B-before-A, it reported `out_features` as the rank (8 instead of 2) and
+  warned `config.r: 2 != adapter rank 8`. The in-memory path now selects the
+  first `.A` tensor, matching `lora.adapter_geometry` and the `adapter.pt` path;
+  adapters without `.A` fall back to the first tensor as before.
+- Regression test:
+  `test_inspect_reads_rank_from_a_tensor_even_when_b_comes_first`.
+- Focused doctor tests: **15 passed**.
+
 ## 1.5.4 - machine-readable doctor environment report (2026-12-14)
 
 - `streamft doctor --json` now emits the environment report as JSON when no

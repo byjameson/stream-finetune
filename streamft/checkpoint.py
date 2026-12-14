@@ -572,7 +572,9 @@ def inspect_checkpoint(path, *, data_path=None, dataset=None, seq=None,
                     "; ".join(problems[:3]) + (" ..." if len(problems) > 3 else ""))
             else:
                 adapter_ok = True
-                report["adapter_rank"] = int(adapter[tensors[0]].shape[0])
+                a_key = next((k for k in tensors if k.endswith(".A")),
+                             tensors[0])
+                report["adapter_rank"] = int(adapter[a_key].shape[0])
                 add("adapter", "ok",
                     f"{len(tensors)} tensors, rank {report['adapter_rank']}")
 
